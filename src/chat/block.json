@@ -10,12 +10,16 @@
 	"textdomain": "grounded-chat",
 	"attributes": {
 		"source": { "type": "string", "default": "" },
-		"display": { "type": "string", "enum": [ "inline", "popover" ], "default": "inline" },
+		"display": {
+			"type": "string",
+			"enum": [ "inline", "popover" ],
+			"default": "inline"
+		},
 		"intro": { "type": "string", "default": "" }
 	},
 	"supports": { "html": false, "align": [ "wide" ] },
-	"editorScript": "file:./edit.js",
+	"editorScript": "file:./index.js",
 	"viewScript": "file:./view.js",
-	"style": "file:./style.css",
+	"style": "file:./style-index.css",
 	"render": "file:./render.php"
 }

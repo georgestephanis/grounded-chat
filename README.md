@@ -47,13 +47,19 @@ The search function is called once per meaningful word of the question. Results 
 - Ability `grounded-chat/ask` (input `question`, optional `source`). REST: `POST /wp-json/wp-abilities/v1/abilities/grounded-chat/ask/run` with `{"input":{"question":"…"}}`.
 - `wp grounded-chat ask "What are your opening hours?" [--source=<id>]`
 
-## Tests
+## Development
 
-From the site root (local only; add `live` to also call the model):
+The block source is in `src/chat/` (JSX and SCSS) and builds to `build/chat/`, which WordPress loads. `build/` is committed so the plugin works straight from a git checkout; CI fails if it is out of date.
 
 ```bash
-wp eval-file wp-content/plugins/grounded-chat/tests/grounded-chat-test.php live
+npm install && composer install
+npm run build        # or: npm start (rebuild on change)
+npm run lint         # eslint, stylelint, phpcs (WPCS)
+npm run format       # prettier for JS; composer format runs phpcbf
+npm test             # Jest (front-end script) and PHPUnit
 ```
+
+PHPUnit runs the WordPress test suite against core from Composer and an SQLite database in `tests/tmp/`, so it needs no MySQL or Docker. Delete `tests/tmp/` to reset it. The model call itself isn't tested; it needs a live AI connector. To try it by hand on a site with one: `wp grounded-chat ask "…"`.
 
 ## Limits
 
