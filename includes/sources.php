@@ -1,0 +1,101 @@
+<?php
+/**
+ * Data sources: where answers come from, and keyword retrieval across them.
+ *
+ * @package Grounded_Chat
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Registered data sources, keyed by ID.
+ *
+ * Add one with the `grounded_chat_sources` filter:
+ *
+ *     add_filter( 'grounded_chat_sources', function ( $sources ) {
+ *         $sources['my-library'] = array(
+ *             'label'        => 'My library',
+ *             // Keyword search for one word. Return only what the current user may read.
+ *             // Each item: id, title, text (what the model reads), link, and optionally citation.
+ *             'search'       => fn( string $word, int $limit ) => array(),
+ *             // Optional topic rules added to the model's instructions.
+ *             'instructions' => 'No medical advice.',
+ *         );
+ *         return $sources;
+ *     } );
+ *
+ * @return array<string, array>
+ */
+function grounded_chat_sources() {
+	$sources = apply_filters(
+		'grounded_chat_sources',
+		array(
+			'posts' => array(
+				'label'  => __( 'Published posts and pages', 'grounded-chat' ),
+				'search' => 'grounded_chat_search_posts',
+			),
+		)
+	);
+	return array_filter( $sources, fn( $source ) => is_callable( $source['search'] ?? null ) );
+}
+
+/**
+ * The built-in source: published posts and pages the current user can read.
+ *
+ * @param string $word  Keyword.
+ * @param int    $limit Most results.
+ * @return array
+ */
+function grounded_chat_search_posts( $word, $limit ) {
+	$posts = get_posts(
+		array(
+			'post_type'        => array( 'post', 'page' ),
+			'post_status'      => 'publish',
+			'has_password'     => false,
+			's'                => $word,
+			'posts_per_page'   => $limit,
+			'suppress_filters' => false, // Lets membership plugins filter search.
+		)
+	);
+	// Members-only content must never reach the model for someone who can't read it.
+	$posts = array_filter( $posts, fn( $post ) => ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) );
+	return array_map(
+		fn( $post ) => array(
+			'id'    => $post->ID,
+			'title' => get_the_title( $post ),
+			'text'  => mb_substr( trim( wp_strip_all_tags( '' !== $post->post_excerpt ? $post->post_excerpt : do_blocks( strip_shortcodes( $post->post_content ) ) ) ), 0, 2000 ),
+			'link'  => get_permalink( $post ),
+		),
+		array_values( $posts )
+	);
+}
+
+/**
+ * Find the items most relevant to a question. Core search ANDs every word, so a whole
+ * question rarely matches; instead search each meaningful word and rank by how many hit.
+ *
+ * Keyword overlap only (ponytail), no stemming ("sleeping" won't find "sleep"). Add an
+ * embeddings-backed search to the source contract when results are poor.
+ *
+ * @param array  $source   Source definition.
+ * @param string $question Question.
+ * @param int    $limit    Most items to return.
+ * @return array Items, best match first.
+ */
+function grounded_chat_retrieve( $source, $question, $limit = 5 ) {
+	$stop  = array( 'about', 'after', 'also', 'and', 'are', 'but', 'can', 'did', 'does', 'for', 'from', 'get', 'had', 'has', 'have', 'help', 'how', 'into', 'its', 'more', 'not', 'our', 'should', 'that', 'the', 'their', 'there', 'they', 'this', 'was', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your' );
+	$words = preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $question ), -1, PREG_SPLIT_NO_EMPTY );
+	$words = array_slice( array_values( array_unique( array_diff( array_filter( $words, fn( $w ) => mb_strlen( $w ) > 2 ), $stop ) ) ), 0, 8 );
+
+	$scores = array();
+	$items  = array();
+	foreach ( $words as $word ) {
+		foreach ( (array) call_user_func( $source['search'], $word, 20 ) as $item ) {
+			$key            = (string) $item['id'];
+			$scores[ $key ] = ( $scores[ $key ] ?? 0 ) + 1;
+			$items[ $key ]  = $item;
+		}
+	}
+	arsort( $scores ); // Stable in PHP 8, so ties keep search order.
+	return array_map( fn( $key ) => $items[ $key ], array_slice( array_keys( $scores ), 0, $limit ) );
+}

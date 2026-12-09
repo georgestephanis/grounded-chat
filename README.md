@@ -1,0 +1,61 @@
+# Grounded Chat
+
+Requires WordPress 7.0+ (AI Client and Abilities API) with an AI connector configured, and PHP 8.1+.
+
+
+A chat assistant that answers only from this site's content (RAG). For each question it looks up matching content, sends the matches to the site's AI connector (WordPress AI Client) as numbered sources, and returns an answer with `[n]` citations and links. If nothing matches, it says so and never calls the model. Nothing is logged.
+
+## Settings
+
+**Settings → Grounded Chat**: the assistant's name, the default data source, and the notice shown under the chat box.
+
+## Block
+
+**Chat** (`grounded-chat/chat`). Settings: data source, display, and opening message.
+
+- **Inline**: a chat box inside a post or page. Logged-out visitors see a login link instead.
+- **Floating button**: a button in the bottom corner that opens the chat in a popover. Put it in a template part (for example the footer) in the Site Editor so it shows on every page. Logged-out visitors don't see it.
+
+Theme colours come from CSS variables, set in `theme.json` under `styles.blocks["grounded-chat/chat"].css`: `--grounded-chat-brand`, `--grounded-chat-on-brand`, `--grounded-chat-accent`, `--grounded-chat-on-accent`, `--grounded-chat-surface`.
+
+## Data sources
+
+Built in: `posts` (published posts and pages; respects Paid Memberships Pro access when it is active). Add your own with a filter:
+
+```php
+add_filter( 'grounded_chat_sources', function ( $sources ) {
+	$sources['my-source'] = array(
+		'label'        => 'My content',
+		// Return what the current user may read: id, title, text, link, optional citation.
+		'search'       => fn( string $word, int $limit ) => my_search( $word, $limit ),
+		'instructions' => 'Optional extra rules for the system prompt.',
+	);
+	return $sources;
+} );
+```
+
+The search function is called once per meaningful word of the question. Results are ranked by how many words they match, and the top 5 are used. Only return what the current user may read: the results go straight into the model's prompt.
+
+## Filters
+
+- `grounded_chat_sources`: register data sources (see above).
+- `grounded_chat_can_ask`: who may ask. Defaults to logged-in users; hook it for membership gating.
+- `grounded_chat_rate_limit`: questions per user (or per IP) per hour. Default 30.
+
+## API and CLI
+
+- Ability `grounded-chat/ask` (input `question`, optional `source`). REST: `POST /wp-json/wp-abilities/v1/abilities/grounded-chat/ask/run` with `{"input":{"question":"…"}}`.
+- `wp grounded-chat ask "What are your opening hours?" [--source=<id>]`
+
+## Tests
+
+From the site root (local only; add `live` to also call the model):
+
+```bash
+wp eval-file wp-content/plugins/grounded-chat/tests/grounded-chat-test.php live
+```
+
+## Limits
+
+- Keyword search only, so a question needs to share words with the content. Semantic (embeddings) search is the planned next step.
+- The model can still add a sentence the sources don't support. Test answer quality with the model you plan to use before launch.

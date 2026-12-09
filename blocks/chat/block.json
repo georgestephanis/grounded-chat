@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "grounded-chat/chat",
+	"title": "Grounded Chat",
+	"category": "widgets",
+	"icon": "format-chat",
+	"description": "A chat with the site's assistant, answered only from your chosen content. Show it inline, or as a floating button that opens it (put that one in a template or template part).",
+	"keywords": [ "ai", "assistant", "ask", "chatbot", "rag" ],
+	"textdomain": "grounded-chat",
+	"attributes": {
+		"source": { "type": "string", "default": "" },
+		"display": { "type": "string", "enum": [ "inline", "popover" ], "default": "inline" },
+		"intro": { "type": "string", "default": "" }
+	},
+	"supports": { "html": false, "align": [ "wide" ] },
+	"editorScript": "file:./edit.js",
+	"viewScript": "file:./view.js",
+	"style": "file:./style.css",
+	"render": "file:./render.php"
+}

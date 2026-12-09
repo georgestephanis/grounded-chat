@@ -1,0 +1,194 @@
+/*
+ * Colors come from custom properties so a theme can brand the chat without overriding rules:
+ * --grounded-chat-brand / --grounded-chat-on-brand: popover header, your own messages.
+ * --grounded-chat-accent / --grounded-chat-on-accent: the Ask button and the floating launcher.
+ * --grounded-chat-surface: panel background.
+ */
+.wp-block-grounded-chat-chat {
+	--gc-brand: var(--grounded-chat-brand, #1e1e1e);
+	--gc-on-brand: var(--grounded-chat-on-brand, #fff);
+	--gc-accent: var(--grounded-chat-accent, var(--gc-brand));
+	--gc-on-accent: var(--grounded-chat-on-accent, var(--gc-on-brand));
+	--gc-surface: var(--grounded-chat-surface, #fff);
+}
+
+.grounded-chat__panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 1rem;
+	background: var(--gc-surface);
+	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border-radius: 16px;
+}
+
+.grounded-chat__log {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	max-height: 28rem;
+	overflow-y: auto;
+}
+
+.grounded-chat__msg {
+	max-width: 90%;
+	padding: 0.625rem 0.875rem;
+	border-radius: 12px;
+}
+
+.grounded-chat__msg p {
+	margin: 0;
+	white-space: pre-line;
+}
+
+.grounded-chat__msg.is-assistant {
+	align-self: flex-start;
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.grounded-chat__msg.is-user {
+	align-self: flex-end;
+	background: var(--gc-brand);
+	color: var(--gc-on-brand);
+}
+
+.grounded-chat__msg[aria-busy="true"] p {
+	font-style: italic;
+}
+
+.grounded-chat__msg.is-error {
+	border-left: 4px solid currentColor;
+}
+
+.grounded-chat__sources {
+	margin: 0.5rem 0 0;
+	padding-left: 1.5rem;
+	font-size: 0.875em;
+}
+
+.grounded-chat__form {
+	display: flex;
+	gap: 0.5rem;
+	align-items: stretch;
+}
+
+.grounded-chat__form textarea {
+	flex: 1;
+	min-height: 44px;
+	padding: 0.5rem 0.75rem;
+	font: inherit;
+	resize: vertical;
+	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+	border-radius: 6px;
+}
+
+.grounded-chat__form button,
+.grounded-chat__launcher {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0.5rem 1rem;
+	font: inherit;
+	font-weight: 600;
+	border: 0;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.grounded-chat__form button {
+	background: var(--gc-accent);
+	color: var(--gc-on-accent);
+}
+
+.grounded-chat__form button:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+
+.wp-block-grounded-chat-chat :focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 2px;
+}
+
+.grounded-chat__notice {
+	margin: 0;
+	font-size: 0.8125em;
+	opacity: 0.85;
+}
+
+/* Floating version: a button in the bottom corner opens the panel as a native popover. */
+.grounded-chat__launcher {
+	position: fixed;
+	right: 1rem;
+	bottom: 1rem;
+	z-index: 9999;
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: center;
+	border-radius: 999px;
+	background: var(--gc-accent);
+	color: var(--gc-on-accent);
+	box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.grounded-chat__popover {
+	position: fixed;
+	inset: auto 1rem 4.5rem auto;
+	width: min(24rem, calc(100vw - 2rem));
+	max-height: min(36rem, calc(100vh - 6rem));
+	margin: 0;
+	padding: 0;
+	color: inherit;
+	background: var(--gc-surface);
+	border: 0;
+	border-radius: 16px;
+	box-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+	overflow: hidden;
+}
+
+.grounded-chat__popover:popover-open {
+	display: flex;
+	flex-direction: column;
+}
+
+.grounded-chat__popover .grounded-chat__panel {
+	flex: 1;
+	min-height: 0;
+	border: 0;
+	border-radius: 0;
+}
+
+.grounded-chat__popover .grounded-chat__log {
+	flex: 1;
+	max-height: none;
+}
+
+.grounded-chat__header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.25rem 0.25rem 0.25rem 1rem;
+	font-weight: 700;
+	background: var(--gc-brand);
+	color: var(--gc-on-brand);
+}
+
+.grounded-chat__header button {
+	min-width: 44px;
+	min-height: 44px;
+	font-size: 1.5rem;
+	line-height: 1;
+	color: inherit;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+@media (max-width: 480px) {
+	.grounded-chat__launcher span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
