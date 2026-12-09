@@ -23,7 +23,7 @@ require_once __DIR__ . '/includes/settings.php';
 
 add_action(
 	'init',
-	fn() => register_block_type( __DIR__ . '/blocks/chat' )
+	fn() => register_block_type( __DIR__ . '/build/chat' )
 );
 
 // The editor needs the assistant's name and the source list for the block's settings.

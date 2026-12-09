@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<phpunit
+	bootstrap="tests/phpunit/bootstrap.php"
+	colors="true"
+	beStrictAboutTestsThatDoNotTestAnything="true"
+	>
+	<testsuites>
+		<testsuite name="grounded-chat">
+			<directory suffix="-test.php">tests/phpunit</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

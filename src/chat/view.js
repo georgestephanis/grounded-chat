@@ -41,14 +41,23 @@ document.querySelectorAll( '.grounded-chat__panel' ).forEach( ( panel ) => {
 		try {
 			const response = await fetch( panel.dataset.endpoint, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': panel.dataset.nonce },
+				headers: {
+					'Content-Type': 'application/json',
+					'X-WP-Nonce': panel.dataset.nonce,
+				},
 				credentials: 'same-origin',
-				body: JSON.stringify( { input: { question, source: panel.dataset.source } } ),
+				body: JSON.stringify( {
+					input: { question, source: panel.dataset.source },
+				} ),
 			} );
 			const data = await response.json();
 			if ( ! response.ok ) {
 				// Our own errors (rate limit, bad question) are written for people; anything else isn't.
-				throw new Error( String( data.code ).startsWith( 'grounded_chat_' ) ? data.message : panel.dataset.error );
+				throw new Error(
+					String( data.code ).startsWith( 'grounded_chat_' )
+						? data.message
+						: panel.dataset.error
+				);
 			}
 			reply.querySelector( 'p' ).textContent = data.answer;
 			if ( data.sources.length ) {
@@ -68,7 +77,8 @@ document.querySelectorAll( '.grounded-chat__panel' ).forEach( ( panel ) => {
 			}
 		} catch ( error ) {
 			reply.classList.add( 'is-error' );
-			reply.querySelector( 'p' ).textContent = error.message || panel.dataset.error;
+			reply.querySelector( 'p' ).textContent =
+				error.message || panel.dataset.error;
 		} finally {
 			reply.removeAttribute( 'aria-busy' );
 			button.disabled = false;

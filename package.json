@@ -1,0 +1,22 @@
+{
+	"name": "grounded-chat",
+	"version": "0.1.0",
+	"private": true,
+	"description": "A chat block that answers only from your site's content (RAG over the WordPress AI Client).",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"build": "wp-scripts build --webpack-copy-php",
+		"start": "wp-scripts start --webpack-copy-php",
+		"format": "wp-scripts format",
+		"lint": "npm run lint:js && npm run lint:style && npm run lint:php",
+		"lint:js": "wp-scripts lint-js",
+		"lint:style": "wp-scripts lint-style",
+		"lint:php": "composer lint",
+		"test": "npm run test:js && npm run test:php",
+		"test:js": "wp-scripts test-unit-js",
+		"test:php": "composer test"
+	},
+	"devDependencies": {
+		"@wordpress/scripts": "^35.0.0"
+	}
+}

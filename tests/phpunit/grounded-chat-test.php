@@ -1,0 +1,163 @@
+<?php
+/**
+ * Grounded Chat: sources, retrieval, permissions, limits and rendering.
+ * The model call itself needs a live AI connector, so it isn't tested here.
+ *
+ * @package Grounded_Chat
+ */
+
+/**
+ * Tests run against an in-memory source of three fixed documents.
+ */
+class Grounded_Chat_Test extends WP_UnitTestCase {
+
+	const DOCS = array(
+		1 => array(
+			'title' => 'Frost and tomatoes',
+			'text'  => 'a late frost damages young tomato plants',
+		),
+		2 => array(
+			'title' => 'Tomato care',
+			'text'  => 'tomato plants need regular water',
+		),
+		3 => array(
+			'title' => 'Compost tea',
+			'text'  => 'tea made from compost feeds the soil',
+		),
+	);
+
+	/**
+	 * Register the test source and sign in as an admin.
+	 */
+	public function set_up() {
+		parent::set_up();
+		add_filter(
+			'grounded_chat_sources',
+			function ( $sources ) {
+				$sources['test']   = array(
+					'label'  => 'Test',
+					'search' => function ( $word ) {
+						$found = array();
+						foreach ( self::DOCS as $id => $doc ) {
+							if ( str_contains( strtolower( $doc['title'] . ' ' . $doc['text'] ), $word ) ) {
+								$found[] = $doc + array(
+									'id'   => $id,
+									'link' => "https://example.org/$id",
+								);
+							}
+						}
+						return $found;
+					},
+				);
+				$sources['broken'] = array( 'label' => 'No search callback' );
+				return $sources;
+			}
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	/**
+	 * IDs of the documents retrieved for a question.
+	 *
+	 * @param string $question The question.
+	 * @return int[]
+	 */
+	private function retrieve( $question ) {
+		return wp_list_pluck( grounded_chat_retrieve( grounded_chat_sources()['test'], $question ), 'id' );
+	}
+
+	/**
+	 * Render the chat block.
+	 *
+	 * @param array $attrs Block attributes.
+	 * @return string
+	 */
+	private function render( $attrs = array() ) {
+		return render_block(
+			array(
+				'blockName'    => 'grounded-chat/chat',
+				'attrs'        => $attrs,
+				'innerBlocks'  => array(),
+				'innerHTML'    => '',
+				'innerContent' => array(),
+			)
+		);
+	}
+
+	public function test_sources_include_builtin_and_filtered_and_drop_invalid() {
+		$sources = grounded_chat_sources();
+		$this->assertArrayHasKey( 'posts', $sources );
+		$this->assertArrayHasKey( 'test', $sources );
+		$this->assertArrayNotHasKey( 'broken', $sources );
+	}
+
+	public function test_best_keyword_overlap_ranks_first() {
+		$this->assertSame( array( 1, 2 ), $this->retrieve( 'Why does frost damage my tomato plants?' ) );
+	}
+
+	public function test_three_letter_terms_are_searched() {
+		$this->assertSame( array( 3 ), $this->retrieve( 'Is tea safe?' ) );
+	}
+
+	public function test_logged_out_cannot_ask() {
+		wp_set_current_user( 0 );
+		$this->assertFalse( grounded_chat_can_ask() );
+		$result = wp_get_ability( 'grounded-chat/ask' )->execute( array( 'question' => 'Is tea safe?' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
+	}
+
+	public function test_unknown_source_is_rejected() {
+		$result = grounded_chat_ask(
+			array(
+				'question' => 'x y z',
+				'source'   => 'nope',
+			)
+		);
+		$this->assertSame( 'grounded_chat_unknown_source', $result->get_error_code() );
+	}
+
+	public function test_no_matches_gets_fixed_reply_without_model_call() {
+		$result = grounded_chat_ask(
+			array(
+				'question' => 'xylophone quantum zebra',
+				'source'   => 'test',
+			)
+		);
+		$this->assertSame( array(), $result['sources'] );
+		$this->assertStringContainsString( "couldn't find", $result['answer'] );
+	}
+
+	public function test_rate_limit_is_enforced() {
+		add_filter( 'grounded_chat_rate_limit', fn() => 1 );
+		$ask = array(
+			'question' => 'xylophone',
+			'source'   => 'test',
+		);
+		$this->assertIsArray( grounded_chat_ask( $ask ) );
+		$this->assertSame( 'grounded_chat_rate_limited', grounded_chat_ask( $ask )->get_error_code() );
+	}
+
+	public function test_popover_block_renders_launcher_and_panel() {
+		$html = $this->render( array( 'display' => 'popover' ) );
+		$this->assertStringContainsString( 'popovertarget=', $html );
+		$this->assertStringContainsString( ' popover ', $html );
+		$this->assertStringContainsString( 'grounded-chat/ask/run', $html );
+	}
+
+	public function test_logged_out_block_shows_login_link_only() {
+		wp_set_current_user( 0 );
+		$html = $this->render();
+		$this->assertStringContainsString( 'wp-login.php', $html );
+		$this->assertStringNotContainsString( '<textarea', $html );
+	}
+
+	public function test_settings_fall_back_to_defaults() {
+		$this->assertSame( 'Assistant', grounded_chat_name() );
+		$this->assertSame( 'posts', grounded_chat_default_source() );
+		update_option( 'grounded_chat_name', 'Sky' );
+		update_option( 'grounded_chat_source', 'test' );
+		$this->assertSame( 'Sky', grounded_chat_name() );
+		$this->assertSame( 'test', grounded_chat_default_source() );
+	}
+}

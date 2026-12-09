@@ -1,7 +1,8 @@
 /*
- * Colors come from custom properties so a theme can brand the chat without overriding rules:
- * --grounded-chat-brand / --grounded-chat-on-brand: popover header, your own messages.
- * --grounded-chat-accent / --grounded-chat-on-accent: the Ask button and the floating launcher.
+ * Colors come from custom properties, so a theme can brand the chat
+ * without overriding rules:
+ * --grounded-chat-brand / -on-brand: popover header, your own messages.
+ * --grounded-chat-accent / -on-accent: Ask button, floating launcher.
  * --grounded-chat-surface: panel background.
  */
 .wp-block-grounded-chat-chat {
@@ -18,7 +19,7 @@
 	gap: 0.75rem;
 	padding: 1rem;
 	background: var(--gc-surface);
-	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
 	border-radius: 16px;
 }
 
@@ -43,7 +44,7 @@
 
 .grounded-chat__msg.is-assistant {
 	align-self: flex-start;
-	background: color-mix(in srgb, currentColor 7%, transparent);
+	background: color-mix(in srgb, currentcolor 7%, transparent);
 }
 
 .grounded-chat__msg.is-user {
@@ -57,7 +58,7 @@
 }
 
 .grounded-chat__msg.is-error {
-	border-left: 4px solid currentColor;
+	border-left: 4px solid currentcolor;
 }
 
 .grounded-chat__sources {
@@ -78,7 +79,7 @@
 	padding: 0.5rem 0.75rem;
 	font: inherit;
 	resize: vertical;
-	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+	border: 1px solid color-mix(in srgb, currentcolor 40%, transparent);
 	border-radius: 6px;
 }
 
@@ -105,7 +106,7 @@
 }
 
 .wp-block-grounded-chat-chat :focus-visible {
-	outline: 3px solid currentColor;
+	outline: 3px solid currentcolor;
 	outline-offset: 2px;
 }
 
@@ -115,7 +116,7 @@
 	opacity: 0.85;
 }
 
-/* Floating version: a button in the bottom corner opens the panel as a native popover. */
+/* Floating version: a corner button opens the panel as a native popover. */
 .grounded-chat__launcher {
 	position: fixed;
 	right: 1rem;
@@ -184,6 +185,7 @@
 }
 
 @media (max-width: 480px) {
+
 	.grounded-chat__launcher span {
 		position: absolute;
 		width: 1px;
