@@ -14,21 +14,19 @@ define( 'WP_CONTENT_DIR', $grounded_chat_tmp . '/wp-content' );
 define( 'WP_PLUGIN_DIR', $grounded_chat_root . '/vendor/wordpress/plugins' );
 define( 'DB_PATH', $grounded_chat_tmp . '/test.sqlite' );
 
-// Install the SQLite drop-in once.
-if ( ! file_exists( WP_CONTENT_DIR . '/db.php' ) ) {
-	if ( ! is_dir( WP_CONTENT_DIR . '/themes' ) ) {
-		mkdir( WP_CONTENT_DIR . '/themes', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Runs before WordPress loads.
-	}
-	$grounded_chat_sqlite = WP_PLUGIN_DIR . '/sqlite-database-integration';
-	file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions -- Runs before WordPress loads.
-		WP_CONTENT_DIR . '/db.php',
-		str_replace(
-			array( '{SQLITE_IMPLEMENTATION_FOLDER_PATH}', '{SQLITE_PLUGIN}' ),
-			array( $grounded_chat_sqlite, 'sqlite-database-integration/load.php' ),
-			file_get_contents( $grounded_chat_sqlite . '/db.copy' ) // phpcs:ignore WordPress.WP.AlternativeFunctions
-		)
-	);
+// Write the SQLite drop-in every run: it holds absolute paths, which change if the checkout moves.
+if ( ! is_dir( WP_CONTENT_DIR . '/themes' ) ) {
+	mkdir( WP_CONTENT_DIR . '/themes', 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Runs before WordPress loads.
 }
+$grounded_chat_sqlite = WP_PLUGIN_DIR . '/sqlite-database-integration';
+file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions -- Runs before WordPress loads.
+	WP_CONTENT_DIR . '/db.php',
+	str_replace(
+		array( '{SQLITE_IMPLEMENTATION_FOLDER_PATH}', '{SQLITE_PLUGIN}' ),
+		array( $grounded_chat_sqlite, 'sqlite-database-integration/load.php' ),
+		file_get_contents( $grounded_chat_sqlite . '/db.copy' ) // phpcs:ignore WordPress.WP.AlternativeFunctions
+	)
+);
 
 define( 'DB_NAME', 'wordpress_test' );
 define( 'DB_USER', '' );
@@ -42,5 +40,5 @@ define( 'WP_DEBUG', true );
 define( 'WP_TESTS_DOMAIN', 'example.org' );
 define( 'WP_TESTS_EMAIL', 'admin@example.org' );
 define( 'WP_TESTS_TITLE', 'Test Blog' );
-define( 'WP_PHP_BINARY', 'php' );
+define( 'WP_PHP_BINARY', PHP_BINARY );
 define( 'WPLANG', '' );

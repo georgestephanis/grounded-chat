@@ -20,7 +20,7 @@ jobs:
       - run: npm run test:js
       - run: npm run build
       - name: build/ is up to date
-        run: git diff --exit-code -- build || (echo "Run npm run build and commit build/." && exit 1)
+        run: test -z "$(git status --porcelain -- build)" || (git status -- build && echo "Run npm run build and commit build/." && exit 1)
 
   php:
     runs-on: ubuntu-latest
