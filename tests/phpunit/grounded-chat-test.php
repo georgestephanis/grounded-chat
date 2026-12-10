@@ -99,6 +99,14 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 3 ), $this->retrieve( 'Is tea safe?' ) );
 	}
 
+	public function test_retrieve_callback_wins_and_null_falls_back() {
+		$source             = grounded_chat_sources()['test'];
+		$source['retrieve'] = fn() => array( array( 'id' => 3 ), array( 'id' => 2 ), array( 'id' => 1 ) );
+		$this->assertSame( array( 3, 2 ), wp_list_pluck( grounded_chat_retrieve( $source, 'anything', 2 ), 'id' ) );
+		$source['retrieve'] = fn() => null;
+		$this->assertSame( array( 3 ), wp_list_pluck( grounded_chat_retrieve( $source, 'Is tea safe?' ), 'id' ) );
+	}
+
 	public function test_logged_out_cannot_ask() {
 		wp_set_current_user( 0 );
 		$this->assertFalse( grounded_chat_can_ask() );

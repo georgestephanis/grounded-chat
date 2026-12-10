@@ -83,6 +83,11 @@ function grounded_chat_search_posts( $word, $limit ) {
  * @return array Items, best match first.
  */
 function grounded_chat_retrieve( $source, $question, $limit = 5 ) {
+	$found = is_callable( $source['retrieve'] ?? null ) ? call_user_func( $source['retrieve'], $question, $limit ) : null;
+	if ( is_array( $found ) ) {
+		return array_slice( $found, 0, $limit );
+	}
+
 	$stop  = array( 'about', 'after', 'also', 'and', 'are', 'but', 'can', 'did', 'does', 'for', 'from', 'get', 'had', 'has', 'have', 'help', 'how', 'into', 'its', 'more', 'not', 'our', 'should', 'that', 'the', 'their', 'there', 'they', 'this', 'was', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your' );
 	$words = preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $question ), -1, PREG_SPLIT_NO_EMPTY );
 	$words = array_slice( array_values( array_unique( array_diff( array_filter( $words, fn( $w ) => mb_strlen( $w ) > 2 ), $stop ) ) ), 0, 8 );

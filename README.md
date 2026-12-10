@@ -28,6 +28,8 @@ add_filter( 'grounded_chat_sources', function ( $sources ) {
 		'label'        => 'My content',
 		// Return what the current user may read: id, title, text, link, optional citation.
 		'search'       => fn( string $word, int $limit ) => my_search( $word, $limit ),
+		// Optional: rank the whole question with a real search engine. Return null to fall back to 'search'.
+		'retrieve'     => fn( string $question, int $limit ) => null,
 		'instructions' => 'Optional extra rules for the system prompt.',
 	);
 	return $sources;
@@ -35,6 +37,8 @@ add_filter( 'grounded_chat_sources', function ( $sources ) {
 ```
 
 The search function is called once per meaningful word of the question. Results are ranked by how many words they match, and the top 5 are used. Only return what the current user may read: the results go straight into the model's prompt.
+
+If the source has a `retrieve` function, it gets the whole question first and its results are used as they are. When it returns `null` (say, the search service is down), the word-by-word search runs instead.
 
 ## Filters
 
