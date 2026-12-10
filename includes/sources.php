@@ -31,8 +31,12 @@ function grounded_chat_sources() {
 		'grounded_chat_sources',
 		array(
 			'posts' => array(
-				'label'  => __( 'Published posts and pages', 'grounded-chat' ),
-				'search' => 'grounded_chat_search_posts',
+				'label'    => __( 'Published posts and pages', 'grounded-chat' ),
+				'search'   => 'grounded_chat_search_posts',
+				'retrieve' => function ( $question, $limit ) {
+					$posts = grounded_chat_jetpack_search( $question, array( 'post', 'page' ), $limit * 3 ); // Room for posts this user can't read.
+					return null === $posts ? null : array_slice( grounded_chat_post_items( $posts ), 0, $limit );
+				},
 			),
 		)
 	);
@@ -57,8 +61,22 @@ function grounded_chat_search_posts( $word, $limit ) {
 			'suppress_filters' => false, // Lets membership plugins filter search.
 		)
 	);
+	return grounded_chat_post_items( $posts );
+}
+
+/**
+ * Turn posts into source items, dropping any the current user can't read.
+ *
+ * @param WP_Post[] $posts Posts.
+ * @return array
+ */
+function grounded_chat_post_items( $posts ) {
 	// Members-only content must never reach the model for someone who can't read it.
-	$posts = array_filter( $posts, fn( $post ) => ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) );
+	$posts = array_filter(
+		$posts,
+		fn( $post ) => 'publish' === $post->post_status && '' === $post->post_password
+			&& ( ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) )
+	);
 	return array_map(
 		fn( $post ) => array(
 			'id'    => $post->ID,
@@ -74,8 +92,9 @@ function grounded_chat_search_posts( $word, $limit ) {
  * Find the items most relevant to a question. Core search ANDs every word, so a whole
  * question rarely matches; instead search each meaningful word and rank by how many hit.
  *
- * Keyword overlap only (ponytail), no stemming ("sleeping" won't find "sleep"). Add an
- * embeddings-backed search to the source contract when results are poor.
+ * Keyword overlap only (ponytail), no stemming ("sleeping" won't find "sleep"). Sources
+ * with a 'retrieve' function (the built-in posts source uses Jetpack Search when it's on)
+ * skip this and rank the whole question.
  *
  * @param array  $source   Source definition.
  * @param string $question Question.

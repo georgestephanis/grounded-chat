@@ -40,6 +40,25 @@ The search function is called once per meaningful word of the question. Results 
 
 If the source has a `retrieve` function, it gets the whole question first and its results are used as they are. When it returns `null` (say, the search service is down), the word-by-word search runs instead.
 
+## Jetpack Search
+
+If the Jetpack Search module is on, the built-in posts source ranks the whole question with it (Elasticsearch: relevance ranking and stemming) instead of counting keyword matches. Without it, nothing changes.
+
+Your own sources can use it too. `grounded_chat_jetpack_search( $question, $post_types, $size )` returns matching posts, best first, or `null` when Jetpack Search isn't available. It only ranks results, so remove anything the current user can't read:
+
+```php
+'retrieve' => function ( $question, $limit ) {
+	$posts = grounded_chat_jetpack_search( $question, 'my_post_type', $limit * 3 );
+	if ( null === $posts ) {
+		return null; // Falls back to 'search'.
+	}
+	$posts = array_filter( $posts, fn( $post ) => my_user_can_read( $post ) );
+	return array_map( 'my_item', array_slice( array_values( $posts ), 0, $limit ) );
+},
+```
+
+Jetpack also indexes the `jetpack-search-meta0` to `jetpack-search-meta9` post meta as searchable text. Copy fields you want searched (summaries, taxonomy names) into one of them when a post is saved.
+
 ## Filters
 
 - `grounded_chat_sources`: register data sources (see above).
