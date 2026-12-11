@@ -7,7 +7,7 @@ A chat assistant that answers only from this site's content (RAG). For each ques
 
 ## Settings
 
-**Settings → Grounded Chat**: the assistant's name, the default data source, and the notice shown under the chat box.
+**Settings → Grounded Chat**: the assistant's name, the default data source, which post types the built-in source answers from (default posts and pages; any public post type can be ticked), and the notice shown under the chat box.
 
 ## Block
 
@@ -20,7 +20,7 @@ Theme colours come from CSS variables, set in `theme.json` under `styles.blocks[
 
 ## Data sources
 
-Built in: `posts` (published posts and pages; respects Paid Memberships Pro access when it is active). Add your own with a filter:
+Built in: `posts` (published content of the post types ticked in Settings, default posts and pages; respects Paid Memberships Pro access when it is active). Add your own with a filter:
 
 ```php
 add_filter( 'grounded_chat_sources', function ( $sources ) {

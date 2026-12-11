@@ -1,6 +1,7 @@
 <?php
 /**
- * Settings → Grounded Chat: the assistant's name, the default data source, and the notice under the chat.
+ * Settings → Grounded Chat: the assistant's name, the default data source, which post types it
+ * answers from, and the notice under the chat.
  *
  * @package Grounded_Chat
  */
@@ -77,6 +78,34 @@ add_action(
 				array( 'label_for' => $option )
 			);
 		}
+
+		register_setting(
+			'grounded-chat',
+			'grounded_chat_post_types',
+			array(
+				'type'              => 'array',
+				'default'           => array( 'post', 'page' ),
+				'sanitize_callback' => fn( $types ) => array_values( array_intersect( (array) $types, get_post_types( array( 'public' => true ) ) ) ),
+			)
+		);
+		add_settings_field(
+			'grounded_chat_post_types',
+			__( 'Answer from', 'grounded-chat' ),
+			function () {
+				echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Answer from', 'grounded-chat' ) . '</legend>';
+				// The hidden field makes unticking everything save as "none" rather than leave the option alone.
+				echo '<input type="hidden" name="grounded_chat_post_types[]" value="">';
+				foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $type ) {
+					if ( 'attachment' === $type->name ) {
+						continue;
+					}
+					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $type->name ) . '"' . checked( in_array( $type->name, grounded_chat_post_types(), true ), true, false ) . '> ' . esc_html( $type->labels->name ) . '</label><br>';
+				}
+				echo '<p class="description">' . esc_html__( 'Post types the "Published site content" source answers from. Only published content the visitor can read is used.', 'grounded-chat' ) . '</p></fieldset>';
+			},
+			'grounded-chat',
+			'grounded_chat'
+		);
 	}
 );
 

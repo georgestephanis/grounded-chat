@@ -113,6 +113,21 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $id ), wp_list_pluck( grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ), 'id' ) );
 	}
 
+	public function test_posts_source_uses_only_chosen_public_post_types() {
+		$page = self::factory()->post->create(
+			array(
+				'post_title' => 'Tomato frost',
+				'post_type'  => 'page',
+			)
+		);
+		$this->assertSame( array( 'post', 'page' ), grounded_chat_post_types() );
+		update_option( 'grounded_chat_post_types', array( 'post', 'nav_menu_item' ) ); // Not public: dropped.
+		$this->assertSame( array( 'post' ), grounded_chat_post_types() );
+		$this->assertSame( array(), grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ) );
+		update_option( 'grounded_chat_post_types', array( 'page' ) );
+		$this->assertSame( array( $page ), wp_list_pluck( grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ), 'id' ) );
+	}
+
 	public function test_logged_out_cannot_ask() {
 		wp_set_current_user( 0 );
 		$this->assertFalse( grounded_chat_can_ask() );

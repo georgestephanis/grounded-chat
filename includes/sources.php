@@ -31,10 +31,10 @@ function grounded_chat_sources() {
 		'grounded_chat_sources',
 		array(
 			'posts' => array(
-				'label'    => __( 'Published posts and pages', 'grounded-chat' ),
+				'label'    => __( 'Published site content', 'grounded-chat' ),
 				'search'   => 'grounded_chat_search_posts',
 				'retrieve' => function ( $question, $limit ) {
-					$posts = grounded_chat_jetpack_search( $question, array( 'post', 'page' ), $limit * 3 ); // Room for posts this user can't read.
+					$posts = grounded_chat_jetpack_search( $question, grounded_chat_post_types(), $limit * 3 ); // Room for posts this user can't read.
 					return null === $posts ? null : array_slice( grounded_chat_post_items( $posts ), 0, $limit );
 				},
 			),
@@ -44,7 +44,18 @@ function grounded_chat_sources() {
 }
 
 /**
- * The built-in source: published posts and pages the current user can read.
+ * Post types the built-in source answers from: Settings → Grounded Chat, default posts and pages.
+ * Only public types count, so a type that's turned off or made private later drops out.
+ *
+ * @return string[]
+ */
+function grounded_chat_post_types() {
+	$types = (array) get_option( 'grounded_chat_post_types', array( 'post', 'page' ) );
+	return array_values( array_intersect( $types, get_post_types( array( 'public' => true ) ) ) );
+}
+
+/**
+ * The built-in source: published content of the chosen post types that the current user can read.
  *
  * @param string $word  Keyword.
  * @param int    $limit Most results.
@@ -53,7 +64,7 @@ function grounded_chat_sources() {
 function grounded_chat_search_posts( $word, $limit ) {
 	$posts = get_posts(
 		array(
-			'post_type'        => array( 'post', 'page' ),
+			'post_type'        => grounded_chat_post_types() ? grounded_chat_post_types() : 'none', // None ticked: find nothing.
 			'post_status'      => 'publish',
 			'has_password'     => false,
 			's'                => $word,
