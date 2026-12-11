@@ -1,6 +1,7 @@
 <?php
 /**
- * Settings → Grounded Chat: the assistant's name, the default data source, and the notice under the chat.
+ * Settings → Grounded Chat: the assistant's name, the default data source, which post types it
+ * answers from, and the notice under the chat.
  *
  * @package Grounded_Chat
  */
@@ -77,6 +78,33 @@ add_action(
 				array( 'label_for' => $option )
 			);
 		}
+
+		register_setting(
+			'grounded-chat',
+			'grounded_chat_post_types',
+			array(
+				'type'              => 'array',
+				'default'           => array( 'post', 'page' ),
+				'sanitize_callback' => fn( $types ) => array_values( array_intersect( (array) $types, grounded_chat_selectable_post_types() ) ),
+			)
+		);
+		add_settings_field(
+			'grounded_chat_post_types',
+			__( 'Answer from', 'grounded-chat' ),
+			function () {
+				echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Answer from', 'grounded-chat' ) . '</legend>';
+				// The hidden field makes unticking everything save as "none" rather than leave the option alone.
+				echo '<input type="hidden" name="grounded_chat_post_types[]" value="">';
+				$chosen = grounded_chat_post_types();
+				$locked = grounded_chat_locked_post_types();
+				foreach ( grounded_chat_selectable_post_types() as $name ) {
+					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $name ) . '"' . checked( in_array( $name, $chosen, true ), true, false ) . disabled( in_array( $name, $locked, true ), true, false ) . '> ' . esc_html( get_post_type_object( $name )->labels->name ) . '</label><br>';
+				}
+				echo '<p class="description">' . esc_html__( 'Post types the "Published site content" source answers from. It skips drafts, password-protected posts, and posts the visitor can\'t read (WordPress and Paid Memberships Pro access; other access plugins need the grounded_chat_can_read_post filter).', 'grounded-chat' ) . '</p></fieldset>';
+			},
+			'grounded-chat',
+			'grounded_chat'
+		);
 	}
 );
 

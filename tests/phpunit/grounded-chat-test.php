@@ -113,6 +113,37 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $id ), wp_list_pluck( grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ), 'id' ) );
 	}
 
+	public function test_posts_source_uses_only_chosen_public_post_types() {
+		$page = self::factory()->post->create(
+			array(
+				'post_title' => 'Tomato frost',
+				'post_type'  => 'page',
+			)
+		);
+		$this->assertSame( array( 'post', 'page' ), grounded_chat_post_types() );
+		update_option( 'grounded_chat_post_types', array( 'post' ) );
+		$this->assertSame( array(), grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ) );
+		update_option( 'grounded_chat_post_types', array( 'page' ) );
+		$this->assertSame( array( $page ), wp_list_pluck( grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ), 'id' ) );
+		update_option( 'grounded_chat_post_types', array() ); // Nothing ticked: nothing found, not posts.
+		self::factory()->post->create( array( 'post_title' => 'Tomato frost' ) );
+		$this->assertSame( array(), grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ) );
+		update_option( 'grounded_chat_post_types', array( '', 'post', 'attachment', 'nav_menu_item' ) ); // Blank, attachment, not public: dropped.
+		$this->assertSame( array( 'post' ), grounded_chat_post_types() );
+	}
+
+	public function test_locked_post_types_stay_on() {
+		update_option( 'grounded_chat_post_types', array( 'post' ) );
+		add_filter( 'grounded_chat_locked_post_types', fn() => array( 'page', 'nav_menu_item' ) ); // Not selectable: ignored.
+		$this->assertSame( array( 'post', 'page' ), grounded_chat_post_types() );
+	}
+
+	public function test_access_filter_can_hide_a_post() {
+		$id = self::factory()->post->create( array( 'post_title' => 'Tomato frost' ) );
+		add_filter( 'grounded_chat_can_read_post', fn( $ok, $post ) => $ok && $post->ID !== $id, 10, 2 );
+		$this->assertSame( array(), grounded_chat_retrieve( grounded_chat_sources()['posts'], 'tomato frost' ) );
+	}
+
 	public function test_logged_out_cannot_ask() {
 		wp_set_current_user( 0 );
 		$this->assertFalse( grounded_chat_can_ask() );

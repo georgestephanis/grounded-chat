@@ -7,7 +7,7 @@ A chat assistant that answers only from this site's content (RAG). For each ques
 
 ## Settings
 
-**Settings → Grounded Chat**: the assistant's name, the default data source, and the notice shown under the chat box.
+**Settings → Grounded Chat**: the assistant's name, the default data source, which post types the built-in source answers from (default posts and pages; any public post type can be ticked), and the notice shown under the chat box.
 
 ## Block
 
@@ -20,7 +20,7 @@ Theme colours come from CSS variables, set in `theme.json` under `styles.blocks[
 
 ## Data sources
 
-Built in: `posts` (published posts and pages; respects Paid Memberships Pro access when it is active). Add your own with a filter:
+Built in: `posts` (published content of the post types ticked in Settings, default posts and pages; respects Paid Memberships Pro access when it is active). Add your own with a filter:
 
 ```php
 add_filter( 'grounded_chat_sources', function ( $sources ) {
@@ -63,6 +63,8 @@ Jetpack also indexes the `jetpack-search-meta0` to `jetpack-search-meta9` post m
 
 - `grounded_chat_sources`: register data sources (see above).
 - `grounded_chat_can_ask`: who may ask. Defaults to logged-in users; hook it for membership gating.
+- `grounded_chat_locked_post_types`: post types the built-in source always answers from. They show ticked and greyed out in Settings.
+- `grounded_chat_can_read_post`: `( bool $ok, WP_Post $post )`, whether the current user may get answers from a post in the built-in source. WordPress and Paid Memberships Pro access are already checked; other access plugins (forums, courses, other memberships) should return false for posts they gate.
 - `grounded_chat_rate_limit`: questions per user (or per IP) per hour. Default 30.
 - `grounded_chat_search_queries`: how many rephrased searches to run alongside the question. Default 3; `0` skips the extra model call.
 
