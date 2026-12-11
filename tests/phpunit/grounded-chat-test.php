@@ -244,4 +244,29 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Sky', grounded_chat_name() );
 		$this->assertSame( 'test', grounded_chat_default_source() );
 	}
+
+	/**
+	 * Fusion: a post high on both lists beats one that tops only one; null lists are skipped.
+	 */
+	public function test_fuse_rewards_posts_found_by_both_searches() {
+		list( $a, $b, $c ) = self::factory()->post->create_many( 3 );
+		$ids               = fn( $posts ) => wp_list_pluck( $posts, 'ID' );
+		$keyword           = array_map( 'get_post', array( $a, $b ) );
+		$meaning           = array_map( 'get_post', array( $c, $b ) );
+		$this->assertSame( array( $b, $a, $c ), $ids( grounded_chat_fuse( $keyword, $meaning ) ) );
+		$this->assertSame( array( $a, $b ), $ids( grounded_chat_fuse( $keyword, null ) ) );
+	}
+
+	/**
+	 * Embeddings stay off until a model is chosen, and a malformed choice reads as off.
+	 */
+	public function test_embedding_model_is_off_until_chosen() {
+		$this->assertSame( 'jetpack', grounded_chat_search_engine() );
+		$this->assertNull( grounded_chat_embedding_model() );
+		update_option( 'grounded_chat_search_engine', 'embeddings:no-slash' );
+		$this->assertNull( grounded_chat_embedding_model() );
+		update_option( 'grounded_chat_search_engine', 'keyword' );
+		$this->assertNull( grounded_chat_search( 'anything', 'post' ) );
+		$this->assertNull( grounded_chat_vector_search( 'anything', 'post' ) );
+	}
 }

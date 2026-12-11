@@ -1,13 +1,13 @@
 # Grounded Chat
 
-Requires WordPress 7.0+ (AI Client and Abilities API) with an AI connector configured, and PHP 8.1+.
+Requires WordPress 7.0+ (AI Client and Abilities API) with an AI connector configured, PHP 8.1+, and the [AI plugin](https://wordpress.org/plugins/ai/) (`Requires Plugins: ai`, so WordPress offers to install it).
 
 
 A chat assistant that answers only from this site's content (RAG). For each question it has the site's AI connector (WordPress AI Client) rephrase the question as a few extra searches, looks up content matching the question and each rephrasing, and sends all the matches to the model as numbered sources. It returns an answer with `[n]` citations and links to only the sources the answer cites, renumbered 1, 2, 3… in the order it cites them. If nothing matches, it says so and never asks the model for an answer. Nothing is logged.
 
 ## Settings
 
-**Settings → Grounded Chat**: the assistant's name, the default data source, which post types the built-in source answers from (default posts and pages; any public post type can be ticked), and the notice shown under the chat box.
+**Settings → Grounded Chat**: the assistant's name, the default data source, which post types the built-in source answers from (default posts and pages; any public post type can be ticked), the notice shown under the chat box, and **Search**: Keyword (count matching words), Jetpack Search (the default; keyword while the module is off), or an embedding model (see below).
 
 ## Block
 
@@ -42,7 +42,7 @@ If the source has a `retrieve` function, it gets the whole question first and it
 
 ## Jetpack Search
 
-If the Jetpack Search module is on, the built-in posts source ranks the whole question with it (Elasticsearch: relevance ranking and stemming) instead of counting keyword matches. Without it, nothing changes.
+If the Jetpack Search module is on and **Search** is Jetpack Search (the default), the built-in posts source ranks the whole question with it (Elasticsearch: relevance ranking and stemming) instead of counting keyword matches. Without it, nothing changes.
 
 Your own sources can use it too. `grounded_chat_jetpack_search( $question, $post_types, $size )` returns matching posts, best first, or `null` when Jetpack Search isn't available. It only ranks results, so remove anything the current user can't read:
 
@@ -59,6 +59,22 @@ Your own sources can use it too. `grounded_chat_jetpack_search( $question, $post
 
 Jetpack also indexes the `jetpack-search-meta0` to `jetpack-search-meta9` post meta as searchable text. Copy fields you want searched (summaries, taxonomy names) into one of them when a post is saved.
 
+## Embeddings
+
+Off by default. Pick an embedding model under **Settings → Grounded Chat → Search** (the list shows the embedding models your AI connectors offer). Grounded Chat then registers itself with the AI plugin's embeddings module, which indexes the published posts of the ticked post types in the background. The settings field shows progress (Indexed: X of Y) and any provider error. Changing the model or the post types starts a new backfill.
+
+Each question is then also embedded and compared with the stored vectors, so it finds content that uses different words from the question. When Jetpack Search is on too, the two result lists are merged (reciprocal rank fusion): a post both searches found ranks above one only one of them found.
+
+For your own sources:
+
+- `grounded_chat_search( $question, $post_types, $size )`: whatever Search is set to (Jetpack, or embeddings merged with Jetpack). `null` when Search is Keyword or nothing chosen is available.
+- `grounded_chat_vector_search( $question, $post_types, $size )`: embeddings only. `null` when no model is chosen, nothing is indexed yet, or the provider fails.
+- `grounded_chat_fuse( ...$lists )`: merge ranked post lists yourself. `null` lists are skipped.
+
+Like `grounded_chat_jetpack_search()`, these only rank results: remove anything the current user can't read. Add your post types to the index with the `grounded_chat_embedding_post_types` filter.
+
+Indexing runs on WP-Cron. To drive it by hand: `wp ai embeddings sync status|run|backfill|cancel|reset`.
+
 ## Filters
 
 - `grounded_chat_sources`: register data sources (see above).
@@ -66,6 +82,8 @@ Jetpack also indexes the `jetpack-search-meta0` to `jetpack-search-meta9` post m
 - `grounded_chat_locked_post_types`: post types the built-in source always answers from. They show ticked and greyed out in Settings.
 - `grounded_chat_can_read_post`: `( bool $ok, WP_Post $post )`, whether the current user may get answers from a post in the built-in source. WordPress and Paid Memberships Pro access are already checked; other access plugins (forums, courses, other memberships) should return false for posts they gate.
 - `grounded_chat_rate_limit`: questions per user (or per IP) per hour. Default 30.
+- `grounded_chat_embedding_post_types`: post types to embed. Defaults to the ones ticked in Settings.
+- `grounded_chat_embedding_min_score`: `( float $min, array $model )`, the lowest cosine similarity that counts as a match. Default 0.3; tune it per model, since scores aren't comparable between models.
 - `grounded_chat_search_queries`: how many rephrased searches to run alongside the question. Default 3; `0` skips the extra model call.
 
 ## API and CLI
@@ -89,6 +107,8 @@ PHPUnit runs the WordPress test suite against core from Composer and an SQLite d
 
 ## Limits
 
-- Keyword search only, so a question needs to share words with the content. Semantic (embeddings) search is the planned next step.
+- Without an embedding model, search is keyword-only, so a question needs to share words with the content.
+- Vectors are ranked in PHP, reading every stored vector per search. Fine to roughly 10–20k chunks; past that it needs a database with a vector index.
+- With embeddings on, each question and each rephrasing is embedded: up to 4 embedding calls per question. Set `grounded_chat_search_queries` to fewer to cut that.
 - Reasoning models are slow: each question makes two model calls. With the OpenAI-compatible servers connector, turn on its disable-thinking setting; on Qwen via vLLM that cut answers from about 3 minutes to about 12 seconds.
 - The model can still add a sentence the sources don't support. Test answer quality with the model you plan to use before launch.
