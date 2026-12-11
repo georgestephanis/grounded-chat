@@ -3,7 +3,7 @@
 Requires WordPress 7.0+ (AI Client and Abilities API) with an AI connector configured, and PHP 8.1+.
 
 
-A chat assistant that answers only from this site's content (RAG). For each question it looks up matching content, sends the matches to the site's AI connector (WordPress AI Client) as numbered sources, and returns an answer with `[n]` citations and links. If nothing matches, it says so and never calls the model. Nothing is logged.
+A chat assistant that answers only from this site's content (RAG). For each question it has the site's AI connector (WordPress AI Client) rephrase the question as a few extra searches, looks up content matching the question and each rephrasing, and sends all the matches to the model as numbered sources. It returns an answer with `[n]` citations and links to only the sources the answer cites. If nothing matches, it says so and never asks the model for an answer. Nothing is logged.
 
 ## Settings
 
@@ -64,6 +64,7 @@ Jetpack also indexes the `jetpack-search-meta0` to `jetpack-search-meta9` post m
 - `grounded_chat_sources`: register data sources (see above).
 - `grounded_chat_can_ask`: who may ask. Defaults to logged-in users; hook it for membership gating.
 - `grounded_chat_rate_limit`: questions per user (or per IP) per hour. Default 30.
+- `grounded_chat_search_queries`: how many rephrased searches to run alongside the question. Default 3; `0` skips the extra model call.
 
 ## API and CLI
 
@@ -87,4 +88,5 @@ PHPUnit runs the WordPress test suite against core from Composer and an SQLite d
 ## Limits
 
 - Keyword search only, so a question needs to share words with the content. Semantic (embeddings) search is the planned next step.
+- Reasoning models are slow: each question makes two model calls. With the OpenAI-compatible servers connector, turn on its disable-thinking setting; on Qwen via vLLM that cut answers from about 3 minutes to about 12 seconds.
 - The model can still add a sentence the sources don't support. Test answer quality with the model you plan to use before launch.

@@ -1,7 +1,7 @@
 <?php
 /**
  * Grounded Chat: sources, retrieval, permissions, limits and rendering.
- * The model call itself needs a live AI connector, so it isn't tested here.
+ * The model calls (rephrased searches and the answer) need a live AI connector, so they aren't tested here.
  *
  * @package Grounded_Chat
  */
@@ -140,6 +140,27 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		);
 		$this->assertSame( array(), $result['sources'] );
 		$this->assertStringContainsString( "couldn't find", $result['answer'] );
+	}
+
+	public function test_later_searches_continue_numbering_and_skip_repeats() {
+		$refs = array();
+		$doc  = fn( $id ) => array(
+			'id'    => $id,
+			'title' => "Doc $id",
+			'text'  => 'text',
+		);
+		grounded_chat_add_refs( $refs, array( $doc( 7 ), $doc( 8 ) ) );
+		$text = grounded_chat_add_refs( $refs, array( $doc( 8 ), $doc( 9 ) ) );
+		$this->assertSame( array( 1, 2, 3 ), wp_list_pluck( $refs, 'n' ) );
+		$this->assertSame( "### [3] Doc 9\ntext\n\n", $text );
+		$this->assertSame( '', grounded_chat_add_refs( $refs, array( $doc( 7 ) ) ) );
+	}
+
+	public function test_only_cited_sources_are_returned() {
+		$refs = array_map( fn( $n ) => array( 'n' => $n ), array( 1, 2, 3, 4, 5 ) );
+		$this->assertSame( array( 2, 3, 5 ), wp_list_pluck( grounded_chat_cited( 'A [2]. B [3][5]. Year 2024.', $refs ), 'n' ) );
+		$this->assertSame( array( 1, 4 ), wp_list_pluck( grounded_chat_cited( 'Both [1, 4].', $refs ), 'n' ) );
+		$this->assertSame( array(), grounded_chat_cited( 'No sources cover this.', $refs ) );
 	}
 
 	public function test_rate_limit_is_enforced() {

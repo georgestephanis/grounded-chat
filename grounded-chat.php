@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Grounded Chat
  * Description:       An AI assistant that answers only from content you choose (retrieval-augmented generation) and cites its sources. Uses the site's AI connector. Adds a chat block that sits inline or opens from a floating button.
- * Version:           0.2.0
+ * Version:           0.3.0
  * Requires at least: 7.0
  * Requires PHP:      8.1
  * Plugin URI:        https://github.com/georgestephanis/grounded-chat
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const GROUNDED_CHAT_VERSION = '0.2.0';
+const GROUNDED_CHAT_VERSION = '0.3.0';
 
 require_once __DIR__ . '/includes/sources.php';
 require_once __DIR__ . '/includes/jetpack-search.php';
