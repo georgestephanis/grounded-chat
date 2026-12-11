@@ -204,7 +204,8 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'A [1]. B [2][3]. Year 2024.', array( 5, 2, 3 ) ), $cite( 'A [5]. B [2][3]. Year 2024.' ) );
 		$this->assertSame( array( 'Both [1, 2]. Again [2].', array( 4, 1 ) ), $cite( 'Both [4, 1]. Again [1].' ) );
 		$this->assertSame( array( 'No sources cover this.', array() ), $cite( 'No sources cover this.' ) );
-		$this->assertSame( array( 'Range [1, 2, 3], [4]. Bogus.', array( 1, 2, 3, 5 ) ), $cite( 'Range [1-3], [Source 5]. Bogus [9].' ) );
+		$this->assertSame( array( 'Range [1, 2, 3], [4]. Year [2024] [9-1] [-].', array( 1, 2, 3, 5 ) ), $cite( 'Range [1-3], [Source 5]. Year [2024] [9-1] [-].' ) );
+		$this->assertSame( array( 'Again [1]. Both [1, 2].', array( 3, 4 ) ), $cite( 'Again [3]. Both [4, 3].' ) );
 	}
 
 	public function test_clean_strips_reasoning_and_emphasis_only() {

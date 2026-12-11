@@ -178,8 +178,8 @@ function grounded_chat_add_refs( &$refs, $items ) {
 
 /**
  * The sources an answer cites, renumbered 1, 2, 3… in order of first citation, with the
- * answer's markers rewritten to match. Reads [1], [1][2], [1, 2], [1-3] and [Source 1];
- * markers naming no source are dropped.
+ * answer's markers rewritten to match. Reads [1], [1][2], [1, 2], [1-3] and [Source 1].
+ * A bracket with any number that isn't a source (a year, say) is left as written.
  *
  * @param string $answer Answer.
  * @param array  $refs   All sources the model saw.
@@ -189,19 +189,27 @@ function grounded_chat_cited( $answer, $refs ) {
 	$by_n    = array_column( $refs, null, 'n' );
 	$new     = array(); // Old number => new number.
 	$answer  = preg_replace_callback(
-		'/(\s?)\[(?:sources? )?([\d,\s\-–]+)\]/iu',
+		'/\[(?:sources? )?([\d,\s\-–]+)\]/iu',
 		function ( $m ) use ( $by_n, &$new ) {
-			$nums = array();
-			foreach ( preg_split( '/[,\s]+/', $m[2], -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+			$old = array();
+			foreach ( preg_split( '/[,\s]+/', $m[1], -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
 				$ends = array_map( 'intval', preg_split( '/[-–]/u', $part, -1, PREG_SPLIT_NO_EMPTY ) );
-				foreach ( range( $ends[0], min( end( $ends ), $ends[0] + 20 ) ) as $n ) { // Cap so [1-99999] can't blow up.
-					if ( isset( $by_n[ $n ] ) ) {
-						$new[ $n ] = $new[ $n ] ?? count( $new ) + 1;
-						$nums[]    = $new[ $n ];
-					}
+				if ( ! $ends || ! isset( $by_n[ $ends[0] ], $by_n[ end( $ends ) ] ) ) {
+					return $m[0]; // Not a citation. Both ends are sources, so the range is short.
 				}
+				$old = array_merge( $old, range( $ends[0], end( $ends ) ) );
 			}
-			return $nums ? $m[1] . '[' . implode( ', ', array_unique( $nums ) ) . ']' : '';
+			if ( ! $old ) {
+				return $m[0];
+			}
+			$nums = array();
+			foreach ( $old as $n ) {
+				$new[ $n ] = $new[ $n ] ?? count( $new ) + 1;
+				$nums[]    = $new[ $n ];
+			}
+			$nums = array_unique( $nums );
+			sort( $nums );
+			return '[' . implode( ', ', $nums ) . ']';
 		},
 		$answer
 	);
