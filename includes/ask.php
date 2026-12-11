@@ -63,7 +63,7 @@ function grounded_chat_ask( $input ) {
 	$found   = '';
 	$queries = array_merge( array( $question ), grounded_chat_search_queries( $question ) );
 	foreach ( $queries as $i => $query ) {
-		$found .= grounded_chat_add_refs( $refs, grounded_chat_retrieve( $source, $query, $i ? 3 : 5 ) );
+		$found .= grounded_chat_add_refs( $refs, grounded_chat_retrieve( $source, $query, $i ? 2 : 5 ) ); // ponytail: at most 11 sources; cap by characters if small-context models choke.
 	}
 	if ( ! $refs ) {
 		// No sources, no answer: the assistant never answers from general knowledge.
@@ -96,12 +96,13 @@ function grounded_chat_ask( $input ) {
 /**
  * A prompt to the site's AI connector, with a timeout long enough for slow local models.
  *
- * @param string $prompt Prompt text.
+ * @param string $prompt  Prompt text.
+ * @param int    $timeout Seconds to wait for the model.
  * @return WP_AI_Client_Prompt_Builder
  */
-function grounded_chat_prompt( $prompt ) {
+function grounded_chat_prompt( $prompt, $timeout = 180 ) {
 	// Local models are slow; the default is 30s.
-	return wp_ai_client_prompt( $prompt )->using_request_options( WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray( array( 'timeout' => 180 ) ) );
+	return wp_ai_client_prompt( $prompt )->using_request_options( WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray( array( 'timeout' => $timeout ) ) );
 }
 
 /**
@@ -111,8 +112,9 @@ function grounded_chat_prompt( $prompt ) {
  * @return string
  */
 function grounded_chat_clean( $text ) {
-	// Reasoning models (Qwen) may prepend <think>…</think>; strip stray Markdown emphasis.
-	return trim( str_replace( array( '*', '__' ), '', preg_replace( '/^.*<\/think>/s', '', $text ) ) );
+	// Reasoning models (Qwen) may prepend <think>…</think>; strip Markdown emphasis (*a*, **a**, __a__) but not lone asterisks.
+	$text = preg_replace( '/^.*<\/think>/s', '', $text );
+	return trim( preg_replace( '/(\*\*|\*|__)(\S(?:.*?\S)?)\1/', '$2', $text ) );
 }
 
 /**
@@ -127,15 +129,23 @@ function grounded_chat_search_queries( $question ) {
 	if ( ! $max ) {
 		return array();
 	}
-	$text = grounded_chat_prompt( $question )
-		->using_system_instruction( "Write up to $max short search queries that would find documents answering this question. Use different words from the question and from each other: synonyms, technical terms, and one query per part if it has several parts. One per line, nothing else." )
+	// 30s: on timeout the question alone is still searched, leaving time for the answer.
+	$text = grounded_chat_prompt( "Question: $question\n\nWrite up to $max short search queries that would find documents answering this question, one per line, nothing else.", 30 )
+		->using_system_instruction( 'Use different words from the question and from each other: synonyms, technical terms, and one query per part if it has several parts.' )
 		->using_temperature( 0.3 )
 		->generate_text();
 	if ( is_wp_error( $text ) ) {
 		return array(); // ponytail: the question alone still gets searched.
 	}
-	$lines = array_map( fn( $line ) => sanitize_text_field( trim( $line, " \t-*•0123456789.\"" ) ), explode( "\n", grounded_chat_clean( $text ) ) );
-	return array_slice( array_values( array_filter( $lines ) ), 0, $max );
+	$queries = array();
+	foreach ( explode( "\n", grounded_chat_clean( $text ) ) as $line ) {
+		// Drop list markers and quotes; skip preambles like "Here are some queries:".
+		$line = sanitize_text_field( trim( preg_replace( '/^\s*(?:[-*•]|\d+[.)])\s*/u', '', $line ), " \t\"'" ) );
+		if ( '' !== $line && ':' !== substr( $line, -1 ) && strlen( $line ) <= 100 ) {
+			$queries[] = $line;
+		}
+	}
+	return array_slice( $queries, 0, $max );
 }
 
 /**
@@ -147,13 +157,13 @@ function grounded_chat_search_queries( $question ) {
  */
 function grounded_chat_add_refs( &$refs, $items ) {
 	$text = '';
-	$seen = wp_list_pluck( $refs, 'id' );
+	$seen = array_map( 'strval', wp_list_pluck( $refs, 'id' ) );
 	foreach ( $items as $item ) {
-		if ( in_array( $item['id'], $seen, true ) ) {
+		if ( in_array( (string) $item['id'], $seen, true ) ) {
 			continue;
 		}
 		$n      = count( $refs ) + 1;
-		$seen[] = $item['id'];
+		$seen[] = (string) $item['id'];
 		$refs[] = array(
 			'n'        => $n,
 			'id'       => $item['id'],
@@ -167,15 +177,19 @@ function grounded_chat_add_refs( &$refs, $items ) {
 }
 
 /**
- * The sources an answer cites, by their [n] markers ([1], [1][2] or [1, 2]).
+ * The sources an answer cites, by their [n] markers ([1], [1][2], [1, 2], [1-3], [Source 1]).
  *
  * @param string $answer Answer.
  * @param array  $refs   All sources the model saw.
  * @return array
  */
 function grounded_chat_cited( $answer, $refs ) {
-	preg_match_all( '/\[([\d,\s]+)\]/', $answer, $matches );
-	$cited = array_map( 'intval', preg_split( '/\D+/', implode( ',', $matches[1] ), -1, PREG_SPLIT_NO_EMPTY ) );
+	preg_match_all( '/\[(?:sources? )?([\d,\s\-–]+)\]/iu', $answer, $matches );
+	$cited = array();
+	foreach ( preg_split( '/[,\s]+/', implode( ',', $matches[1] ), -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+		$ends  = array_map( 'intval', preg_split( '/[-–]/u', $part, -1, PREG_SPLIT_NO_EMPTY ) );
+		$cited = array_merge( $cited, range( $ends[0], min( end( $ends ), $ends[0] + 20 ) ) ); // Cap so [1-99999] can't blow up.
+	}
 	return array_values( array_filter( $refs, fn( $ref ) => in_array( $ref['n'], $cited, true ) ) );
 }
 

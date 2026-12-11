@@ -131,7 +131,7 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( 'grounded_chat_unknown_source', $result->get_error_code() );
 	}
 
-	public function test_no_matches_gets_fixed_reply_without_model_call() {
+	public function test_no_matches_gets_fixed_reply_without_answer() {
 		$result = grounded_chat_ask(
 			array(
 				'question' => 'xylophone quantum zebra',
@@ -161,6 +161,11 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 2, 3, 5 ), wp_list_pluck( grounded_chat_cited( 'A [2]. B [3][5]. Year 2024.', $refs ), 'n' ) );
 		$this->assertSame( array( 1, 4 ), wp_list_pluck( grounded_chat_cited( 'Both [1, 4].', $refs ), 'n' ) );
 		$this->assertSame( array(), grounded_chat_cited( 'No sources cover this.', $refs ) );
+		$this->assertSame( array( 1, 2, 3, 5 ), wp_list_pluck( grounded_chat_cited( 'Range [1-3], [Source 5].', $refs ), 'n' ) );
+	}
+
+	public function test_clean_strips_reasoning_and_emphasis_only() {
+		$this->assertSame( 'At work, rated 4.5* by bold users', grounded_chat_clean( "<think>hmm</think>\n*At work*, rated 4.5* by **bold** __users__" ) );
 	}
 
 	public function test_rate_limit_is_enforced() {
