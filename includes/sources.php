@@ -35,7 +35,8 @@ function grounded_chat_sources() {
 				'search'   => 'grounded_chat_search_posts',
 				'retrieve' => function ( $question, $limit ) {
 					$posts = grounded_chat_jetpack_search( $question, grounded_chat_post_types(), $limit * 3 ); // Room for posts this user can't read.
-					return null === $posts ? null : array_slice( grounded_chat_post_items( $posts ), 0, $limit );
+					// Nothing from Jetpack (off, or the type isn't indexed): null falls back to keyword search.
+					return $posts ? array_slice( grounded_chat_post_items( $posts ), 0, $limit ) : null;
 				},
 			),
 		)
@@ -44,14 +45,24 @@ function grounded_chat_sources() {
 }
 
 /**
+ * Post types an admin may pick for the built-in source: public ones, except attachments
+ * (they're never 'publish').
+ *
+ * @return string[]
+ */
+function grounded_chat_selectable_post_types() {
+	return array_values( array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) ) );
+}
+
+/**
  * Post types the built-in source answers from: Settings → Grounded Chat, default posts and pages.
- * Only public types count, so a type that's turned off or made private later drops out.
+ * A type that later stops being selectable drops out.
  *
  * @return string[]
  */
 function grounded_chat_post_types() {
 	$types = (array) get_option( 'grounded_chat_post_types', array( 'post', 'page' ) );
-	return array_values( array_intersect( $types, get_post_types( array( 'public' => true ) ) ) );
+	return array_values( array_intersect( $types, grounded_chat_selectable_post_types() ) );
 }
 
 /**
@@ -62,9 +73,10 @@ function grounded_chat_post_types() {
  * @return array
  */
 function grounded_chat_search_posts( $word, $limit ) {
+	$types = grounded_chat_post_types();
 	$posts = get_posts(
 		array(
-			'post_type'        => grounded_chat_post_types() ? grounded_chat_post_types() : 'none', // None ticked: find nothing.
+			'post_type'        => $types ? $types : 'none', // None ticked: find nothing (an empty array would mean 'post').
 			'post_status'      => 'publish',
 			'has_password'     => false,
 			's'                => $word,
@@ -85,8 +97,15 @@ function grounded_chat_post_items( $posts ) {
 	// Members-only content must never reach the model for someone who can't read it.
 	$posts = array_filter(
 		$posts,
-		fn( $post ) => 'publish' === $post->post_status && '' === $post->post_password
-			&& ( ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) )
+		function ( $post ) {
+			$ok = 'publish' === $post->post_status && '' === $post->post_password && current_user_can( 'read_post', $post->ID )
+				&& ( ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) );
+			/**
+			 * Whether the current user may get answers from this post. Other access plugins
+			 * (forums, courses, memberships besides PMPro) should return false here for posts they gate.
+			 */
+			return (bool) apply_filters( 'grounded_chat_can_read_post', $ok, $post );
+		}
 	);
 	return array_map(
 		fn( $post ) => array(

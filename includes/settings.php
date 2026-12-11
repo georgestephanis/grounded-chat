@@ -85,7 +85,7 @@ add_action(
 			array(
 				'type'              => 'array',
 				'default'           => array( 'post', 'page' ),
-				'sanitize_callback' => fn( $types ) => array_values( array_intersect( (array) $types, get_post_types( array( 'public' => true ) ) ) ),
+				'sanitize_callback' => fn( $types ) => array_values( array_intersect( (array) $types, grounded_chat_selectable_post_types() ) ),
 			)
 		);
 		add_settings_field(
@@ -95,13 +95,11 @@ add_action(
 				echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Answer from', 'grounded-chat' ) . '</legend>';
 				// The hidden field makes unticking everything save as "none" rather than leave the option alone.
 				echo '<input type="hidden" name="grounded_chat_post_types[]" value="">';
-				foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $type ) {
-					if ( 'attachment' === $type->name ) {
-						continue;
-					}
-					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $type->name ) . '"' . checked( in_array( $type->name, grounded_chat_post_types(), true ), true, false ) . '> ' . esc_html( $type->labels->name ) . '</label><br>';
+				$chosen = grounded_chat_post_types();
+				foreach ( grounded_chat_selectable_post_types() as $name ) {
+					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $name ) . '"' . checked( in_array( $name, $chosen, true ), true, false ) . '> ' . esc_html( get_post_type_object( $name )->labels->name ) . '</label><br>';
 				}
-				echo '<p class="description">' . esc_html__( 'Post types the "Published site content" source answers from. Only published content the visitor can read is used.', 'grounded-chat' ) . '</p></fieldset>';
+				echo '<p class="description">' . esc_html__( 'Post types the "Published site content" source answers from. It skips drafts, password-protected posts, and posts the visitor can\'t read (WordPress and Paid Memberships Pro access; other access plugins need the grounded_chat_can_read_post filter).', 'grounded-chat' ) . '</p></fieldset>';
 			},
 			'grounded-chat',
 			'grounded_chat'
