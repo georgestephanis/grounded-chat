@@ -60,27 +60,20 @@ function grounded_chat_ask( $input ) {
 
 	$source  = $sources[ $source_id ];
 	$refs    = array();
-	$context = '';
-	foreach ( grounded_chat_retrieve( $source, $question ) as $item ) {
-		$n        = count( $refs ) + 1;
-		$refs[]   = array(
-			'n'        => $n,
-			'id'       => $item['id'],
-			'title'    => $item['title'],
-			'citation' => $item['citation'] ?? '',
-			'link'     => $item['link'] ?? '',
-		);
-		$context .= "### [$n] {$item['title']}\n{$item['text']}\n\n";
+	$found   = '';
+	$queries = array_merge( array( $question ), grounded_chat_search_queries( $question ) );
+	foreach ( $queries as $i => $query ) {
+		$found .= grounded_chat_add_refs( $refs, grounded_chat_retrieve( $source, $query, $i ? 2 : 5 ) ); // ponytail: at most 11 sources; cap by characters if small-context models choke.
 	}
 	if ( ! $refs ) {
-		// No sources, no model call: the assistant never answers from general knowledge.
+		// No sources, no answer: the assistant never answers from general knowledge.
 		return array(
 			'answer'  => __( "I couldn't find anything on this site about that. Try asking in different words.", 'grounded-chat' ),
 			'sources' => array(),
 		);
 	}
 
-	$answer = wp_ai_client_prompt( "Sources:\n\n$context---\n\nQuestion: $question" )
+	$answer = grounded_chat_prompt( "Sources:\n\n$found---\n\nQuestion: $question\n\nCite each claim like [1]. Answer in under 150 words of plain sentences: no headings, lists, or preamble." ) // Without reasoning, models follow this here, not in the system instruction.
 		->using_system_instruction(
 			sprintf( 'You are %1$s, the assistant on %2$s. ', grounded_chat_name(), get_bloginfo( 'name' ) )
 			. 'Answer the question using only the numbered sources. Cite each claim with its source number in square brackets, like [1]. '
@@ -89,16 +82,115 @@ function grounded_chat_ask( $input ) {
 			. ( $source['instructions'] ?? '' )
 		)
 		->using_temperature( 0.2 )
-		->using_request_options( WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray( array( 'timeout' => 180 ) ) ) // Local models are slow; the default is 30s.
 		->generate_text();
 	if ( is_wp_error( $answer ) ) {
 		return $answer;
 	}
+	$answer = grounded_chat_clean( $answer );
 	return array(
-		// Reasoning models (Qwen) may prepend <think>…</think>; strip stray Markdown emphasis.
-		'answer'  => trim( str_replace( array( '**', '__' ), '', preg_replace( '/^.*<\/think>/s', '', $answer ) ) ),
-		'sources' => $refs,
+		'answer'  => $answer,
+		'sources' => grounded_chat_cited( $answer, $refs ),
 	);
+}
+
+/**
+ * A prompt to the site's AI connector, with a timeout long enough for slow local models.
+ *
+ * @param string $prompt  Prompt text.
+ * @param int    $timeout Seconds to wait for the model.
+ * @return WP_AI_Client_Prompt_Builder
+ */
+function grounded_chat_prompt( $prompt, $timeout = 180 ) {
+	// Local models are slow; the default is 30s.
+	return wp_ai_client_prompt( $prompt )->using_request_options( WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray( array( 'timeout' => $timeout ) ) );
+}
+
+/**
+ * Model output as plain text.
+ *
+ * @param string $text Model output.
+ * @return string
+ */
+function grounded_chat_clean( $text ) {
+	// Reasoning models (Qwen) may prepend <think>…</think>; strip Markdown emphasis (*a*, **a**, __a__) but not lone asterisks.
+	$text = preg_replace( '/^.*<\/think>/s', '', $text );
+	return trim( preg_replace( '/(\*\*|\*|__)(\S(?:.*?\S)?)\1/', '$2', $text ) );
+}
+
+/**
+ * Have the model rephrase a question as extra search queries, so retrieval finds sources that
+ * use other words (synonyms, the clinical term, each part of a two-part question).
+ *
+ * @param string $question Question.
+ * @return string[] Up to `grounded_chat_search_queries` (default 3) queries; none if the model fails.
+ */
+function grounded_chat_search_queries( $question ) {
+	$max = max( 0, (int) apply_filters( 'grounded_chat_search_queries', 3 ) );
+	if ( ! $max ) {
+		return array();
+	}
+	// 30s: on timeout the question alone is still searched, leaving time for the answer.
+	$text = grounded_chat_prompt( "Question: $question\n\nWrite up to $max short search queries that would find documents answering this question, one per line, nothing else.", 30 )
+		->using_system_instruction( 'Use different words from the question and from each other: synonyms, technical terms, and one query per part if it has several parts.' )
+		->using_temperature( 0.3 )
+		->generate_text();
+	if ( is_wp_error( $text ) ) {
+		return array(); // ponytail: the question alone still gets searched.
+	}
+	$queries = array();
+	foreach ( explode( "\n", grounded_chat_clean( $text ) ) as $line ) {
+		// Drop list markers and quotes; skip preambles like "Here are some queries:".
+		$line = sanitize_text_field( trim( preg_replace( '/^\s*(?:[-*•]|\d+[.)])\s*/u', '', $line ), " \t\"'" ) );
+		if ( '' !== $line && ':' !== substr( $line, -1 ) && strlen( $line ) <= 100 ) {
+			$queries[] = $line;
+		}
+	}
+	return array_slice( $queries, 0, $max );
+}
+
+/**
+ * Number new items onto the list of sources. Items already on it are skipped.
+ *
+ * @param array $refs  Sources so far; new ones are appended.
+ * @param array $items Items from a search.
+ * @return string The new items as numbered text for the model; empty if none were new.
+ */
+function grounded_chat_add_refs( &$refs, $items ) {
+	$text = '';
+	$seen = array_map( 'strval', wp_list_pluck( $refs, 'id' ) );
+	foreach ( $items as $item ) {
+		if ( in_array( (string) $item['id'], $seen, true ) ) {
+			continue;
+		}
+		$n      = count( $refs ) + 1;
+		$seen[] = (string) $item['id'];
+		$refs[] = array(
+			'n'        => $n,
+			'id'       => $item['id'],
+			'title'    => $item['title'],
+			'citation' => $item['citation'] ?? '',
+			'link'     => $item['link'] ?? '',
+		);
+		$text  .= "### [$n] {$item['title']}\n{$item['text']}\n\n";
+	}
+	return $text;
+}
+
+/**
+ * The sources an answer cites, by their [n] markers ([1], [1][2], [1, 2], [1-3], [Source 1]).
+ *
+ * @param string $answer Answer.
+ * @param array  $refs   All sources the model saw.
+ * @return array
+ */
+function grounded_chat_cited( $answer, $refs ) {
+	preg_match_all( '/\[(?:sources? )?([\d,\s\-–]+)\]/iu', $answer, $matches );
+	$cited = array();
+	foreach ( preg_split( '/[,\s]+/', implode( ',', $matches[1] ), -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+		$ends  = array_map( 'intval', preg_split( '/[-–]/u', $part, -1, PREG_SPLIT_NO_EMPTY ) );
+		$cited = array_merge( $cited, range( $ends[0], min( end( $ends ), $ends[0] + 20 ) ) ); // Cap so [1-99999] can't blow up.
+	}
+	return array_values( array_filter( $refs, fn( $ref ) => in_array( $ref['n'], $cited, true ) ) );
 }
 
 add_action(
@@ -118,7 +210,7 @@ add_action(
 		'grounded-chat/ask',
 		array(
 			'label'               => __( 'Ask the assistant', 'grounded-chat' ),
-			'description'         => __( 'Answers a question only from one of the site\'s data sources (RAG): finds matching items, has the site\'s AI connector answer from them with [n] citations, and returns the answer and its sources. Nothing is logged.', 'grounded-chat' ),
+			'description'         => __( 'Answers a question only from one of the site\'s data sources (RAG): finds matching items, also searches the AI connector\'s rephrasings of the question, has it answer with [n] citations, and returns the answer and the sources it cited. Nothing is logged.', 'grounded-chat' ),
 			'category'            => 'grounded-chat',
 			'permission_callback' => 'grounded_chat_can_ask',
 			'execute_callback'    => 'grounded_chat_ask',
