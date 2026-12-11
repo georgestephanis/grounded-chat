@@ -96,8 +96,9 @@ add_action(
 				// The hidden field makes unticking everything save as "none" rather than leave the option alone.
 				echo '<input type="hidden" name="grounded_chat_post_types[]" value="">';
 				$chosen = grounded_chat_post_types();
+				$locked = grounded_chat_locked_post_types();
 				foreach ( grounded_chat_selectable_post_types() as $name ) {
-					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $name ) . '"' . checked( in_array( $name, $chosen, true ), true, false ) . '> ' . esc_html( get_post_type_object( $name )->labels->name ) . '</label><br>';
+					echo '<label><input type="checkbox" name="grounded_chat_post_types[]" value="' . esc_attr( $name ) . '"' . checked( in_array( $name, $chosen, true ), true, false ) . disabled( in_array( $name, $locked, true ), true, false ) . '> ' . esc_html( get_post_type_object( $name )->labels->name ) . '</label><br>';
 				}
 				echo '<p class="description">' . esc_html__( 'Post types the "Published site content" source answers from. It skips drafts, password-protected posts, and posts the visitor can\'t read (WordPress and Paid Memberships Pro access; other access plugins need the grounded_chat_can_read_post filter).', 'grounded-chat' ) . '</p></fieldset>';
 			},

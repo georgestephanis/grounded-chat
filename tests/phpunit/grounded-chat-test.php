@@ -132,6 +132,12 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'post' ), grounded_chat_post_types() );
 	}
 
+	public function test_locked_post_types_stay_on() {
+		update_option( 'grounded_chat_post_types', array( 'post' ) );
+		add_filter( 'grounded_chat_locked_post_types', fn() => array( 'page', 'nav_menu_item' ) ); // Not selectable: ignored.
+		$this->assertSame( array( 'post', 'page' ), grounded_chat_post_types() );
+	}
+
 	public function test_access_filter_can_hide_a_post() {
 		$id = self::factory()->post->create( array( 'post_title' => 'Tomato frost' ) );
 		add_filter( 'grounded_chat_can_read_post', fn( $ok, $post ) => $ok && $post->ID !== $id, 10, 2 );

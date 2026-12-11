@@ -61,8 +61,17 @@ function grounded_chat_selectable_post_types() {
  * @return string[]
  */
 function grounded_chat_post_types() {
-	$types = (array) get_option( 'grounded_chat_post_types', array( 'post', 'page' ) );
-	return array_values( array_intersect( $types, grounded_chat_selectable_post_types() ) );
+	$types = array_merge( (array) get_option( 'grounded_chat_post_types', array( 'post', 'page' ) ), grounded_chat_locked_post_types() );
+	return array_values( array_intersect( grounded_chat_selectable_post_types(), $types ) );
+}
+
+/**
+ * Post types that are always on: ticked and greyed out in Settings, so they can't be turned off.
+ *
+ * @return string[]
+ */
+function grounded_chat_locked_post_types() {
+	return (array) apply_filters( 'grounded_chat_locked_post_types', array() );
 }
 
 /**
