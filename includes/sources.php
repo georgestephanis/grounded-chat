@@ -34,8 +34,8 @@ function grounded_chat_sources() {
 				'label'    => __( 'Published site content', 'grounded-chat' ),
 				'search'   => 'grounded_chat_search_posts',
 				'retrieve' => function ( $question, $limit ) {
-					$posts = grounded_chat_jetpack_search( $question, grounded_chat_post_types(), $limit * 3 ); // Room for posts this user can't read.
-					// Nothing from Jetpack (off, or the type isn't indexed): null falls back to keyword search.
+					$posts = grounded_chat_search( $question, grounded_chat_post_types(), $limit * 3 ); // Room for posts this user can't read.
+					// Keyword chosen, or nothing from Jetpack or embeddings (off, not indexed): null falls back to keyword search.
 					return $posts ? array_slice( grounded_chat_post_items( $posts ), 0, $limit ) : null;
 				},
 			),
@@ -132,8 +132,8 @@ function grounded_chat_post_items( $posts ) {
  * question rarely matches; instead search each meaningful word and rank by how many hit.
  *
  * Keyword overlap only (ponytail), no stemming ("sleeping" won't find "sleep"). Sources
- * with a 'retrieve' function (the built-in posts source uses Jetpack Search when it's on)
- * skip this and rank the whole question.
+ * with a 'retrieve' function (the built-in posts source uses Jetpack Search and embeddings
+ * when they're on) skip this and rank the whole question.
  *
  * @param array  $source   Source definition.
  * @param string $question Question.

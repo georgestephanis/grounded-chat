@@ -5,6 +5,7 @@
  * Version:           0.5.0
  * Requires at least: 7.0
  * Requires PHP:      8.1
+ * Requires Plugins:  ai
  * Plugin URI:        https://github.com/georgestephanis/grounded-chat
  * Author:            George Stephanis
  * License:           GPL-2.0-or-later
@@ -19,6 +20,7 @@ const GROUNDED_CHAT_VERSION = '0.5.0';
 
 require_once __DIR__ . '/includes/sources.php';
 require_once __DIR__ . '/includes/jetpack-search.php';
+require_once __DIR__ . '/includes/embeddings.php';
 require_once __DIR__ . '/includes/ask.php';
 require_once __DIR__ . '/includes/settings.php';
 

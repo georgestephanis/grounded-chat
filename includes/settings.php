@@ -88,6 +88,24 @@ add_action(
 				'sanitize_callback' => fn( $types ) => array_values( array_intersect( (array) $types, grounded_chat_selectable_post_types() ) ),
 			)
 		);
+		register_setting(
+			'grounded-chat',
+			'grounded_chat_search_engine',
+			array(
+				'type'              => 'string',
+				'default'           => 'jetpack',
+				'sanitize_callback' => 'sanitize_text_field',
+			)
+		);
+		add_settings_field(
+			'grounded_chat_search_engine',
+			__( 'Search', 'grounded-chat' ),
+			'grounded_chat_search_engine_field',
+			'grounded-chat',
+			'grounded_chat',
+			array( 'label_for' => 'grounded_chat_search_engine' )
+		);
+
 		add_settings_field(
 			'grounded_chat_post_types',
 			__( 'Answer from', 'grounded-chat' ),
@@ -107,6 +125,52 @@ add_action(
 		);
 	}
 );
+
+/**
+ * The search picker: keyword, Jetpack Search, or an embedding model, with indexing progress for embeddings.
+ */
+function grounded_chat_search_engine_field() {
+	$current = grounded_chat_search_engine();
+	$models  = grounded_chat_embedding_models();
+	if ( str_starts_with( $current, 'embeddings:' ) && ! isset( $models[ $current ] ) ) {
+		$models[ $current ] = substr( $current, strlen( 'embeddings:' ) ); // Keep the saved choice even if its connector can't list models right now.
+	}
+	$jetpack = class_exists( 'Automattic\Jetpack\Search\Module_Control' ) && ( new Automattic\Jetpack\Search\Module_Control() )->is_active();
+	$choices = array(
+		'keyword' => __( 'Keyword: count matching words (built in)', 'grounded-chat' ),
+		'jetpack' => $jetpack ? __( 'Jetpack Search: relevance ranking and stemming', 'grounded-chat' ) : __( 'Jetpack Search (module off: keyword until it\'s on)', 'grounded-chat' ),
+	);
+	foreach ( $models as $value => $label ) {
+		/* translators: %s: embedding model, as "Provider: Model". */
+		$choices[ $value ] = sprintf( __( 'Embeddings, %s', 'grounded-chat' ), $label );
+	}
+	echo '<select id="grounded_chat_search_engine" name="grounded_chat_search_engine">';
+	foreach ( $choices as $value => $label ) {
+		echo '<option value="' . esc_attr( $value ) . '"' . selected( $current, $value, false ) . '>' . esc_html( $label ) . '</option>';
+	}
+	echo '</select><p class="description">';
+	if ( ! $models ) {
+		esc_html_e( 'Embeddings find content that uses different words from the question. None of your AI connectors offers an embedding model; add one that does (OpenAI or Google, for example) to choose them.', 'grounded-chat' );
+	} else {
+		esc_html_e( 'Embeddings find content that uses different words from the question, merged with Jetpack Search results when that is on. The AI plugin sends the chosen post types\' text to the model and keeps it up to date in the background. Changing the model re-indexes everything.', 'grounded-chat' );
+	}
+	$status = grounded_chat_embedding_model() && class_exists( 'WordPress\AI\Embeddings\Sync\Embedding_Sync' ) ? WordPress\AI\Embeddings\Sync\Embedding_Sync::get_status( GROUNDED_CHAT_EMBEDDING_CONSUMER ) : null;
+	if ( $status ) {
+		$indexed   = 0;
+		$indexable = 0;
+		foreach ( $status['coverage']['post'] ?? array() as $counts ) {
+			$indexed   += $counts['indexed'];
+			$indexable += $counts['indexable'];
+		}
+		/* translators: 1: posts indexed, 2: posts that can be indexed. */
+		echo ' ' . esc_html( sprintf( __( 'Indexed: %1$d of %2$d.', 'grounded-chat' ), $indexed, $indexable ) );
+		if ( $status['provider_error'] ) {
+			/* translators: %s: error from the AI provider. */
+			echo ' ' . esc_html( sprintf( __( 'Paused after an error: %s', 'grounded-chat' ), $status['provider_error'] ) );
+		}
+	}
+	echo '</p>';
+}
 
 add_action(
 	'admin_menu',
