@@ -187,12 +187,25 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( '', grounded_chat_add_refs( $refs, array( $doc( 7 ) ) ) );
 	}
 
-	public function test_only_cited_sources_are_returned() {
-		$refs = array_map( fn( $n ) => array( 'n' => $n ), array( 1, 2, 3, 4, 5 ) );
-		$this->assertSame( array( 2, 3, 5 ), wp_list_pluck( grounded_chat_cited( 'A [2]. B [3][5]. Year 2024.', $refs ), 'n' ) );
-		$this->assertSame( array( 1, 4 ), wp_list_pluck( grounded_chat_cited( 'Both [1, 4].', $refs ), 'n' ) );
-		$this->assertSame( array(), grounded_chat_cited( 'No sources cover this.', $refs ) );
-		$this->assertSame( array( 1, 2, 3, 5 ), wp_list_pluck( grounded_chat_cited( 'Range [1-3], [Source 5].', $refs ), 'n' ) );
+	public function test_only_cited_sources_are_returned_renumbered() {
+		$refs = array_map(
+			fn( $n ) => array(
+				'n'  => $n,
+				'id' => $n * 10,
+			),
+			array( 1, 2, 3, 4, 5 )
+		);
+		// Answer and the original ids of its sources, which come back renumbered from 1.
+		$cite = function ( $answer ) use ( $refs ) {
+			list( $text, $sources ) = grounded_chat_cited( $answer, $refs );
+			$this->assertSame( $sources ? range( 1, count( $sources ) ) : array(), wp_list_pluck( $sources, 'n' ) );
+			return array( $text, array_map( fn( $id ) => $id / 10, wp_list_pluck( $sources, 'id' ) ) );
+		};
+		$this->assertSame( array( 'A [1]. B [2][3]. Year 2024.', array( 5, 2, 3 ) ), $cite( 'A [5]. B [2][3]. Year 2024.' ) );
+		$this->assertSame( array( 'Both [1, 2]. Again [2].', array( 4, 1 ) ), $cite( 'Both [4, 1]. Again [1].' ) );
+		$this->assertSame( array( 'No sources cover this.', array() ), $cite( 'No sources cover this.' ) );
+		$this->assertSame( array( 'Range [1, 2, 3], [4]. Year [2024] [9-1] [-].', array( 1, 2, 3, 5 ) ), $cite( 'Range [1-3], [Source 5]. Year [2024] [9-1] [-].' ) );
+		$this->assertSame( array( 'Again [1]. Both [1, 2].', array( 3, 4 ) ), $cite( 'Again [3]. Both [4, 3].' ) );
 	}
 
 	public function test_clean_strips_reasoning_and_emphasis_only() {

@@ -86,10 +86,10 @@ function grounded_chat_ask( $input ) {
 	if ( is_wp_error( $answer ) ) {
 		return $answer;
 	}
-	$answer = grounded_chat_clean( $answer );
+	list( $answer, $cited ) = grounded_chat_cited( grounded_chat_clean( $answer ), $refs );
 	return array(
 		'answer'  => $answer,
-		'sources' => grounded_chat_cited( $answer, $refs ),
+		'sources' => $cited,
 	);
 }
 
@@ -177,20 +177,47 @@ function grounded_chat_add_refs( &$refs, $items ) {
 }
 
 /**
- * The sources an answer cites, by their [n] markers ([1], [1][2], [1, 2], [1-3], [Source 1]).
+ * The sources an answer cites, renumbered 1, 2, 3… in order of first citation, with the
+ * answer's markers rewritten to match. Reads [1], [1][2], [1, 2], [1-3] and [Source 1].
+ * A bracket with any number that isn't a source (a year, say) is left as written.
  *
  * @param string $answer Answer.
  * @param array  $refs   All sources the model saw.
- * @return array
+ * @return array{0: string, 1: array} The answer and its sources.
  */
 function grounded_chat_cited( $answer, $refs ) {
-	preg_match_all( '/\[(?:sources? )?([\d,\s\-–]+)\]/iu', $answer, $matches );
-	$cited = array();
-	foreach ( preg_split( '/[,\s]+/', implode( ',', $matches[1] ), -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
-		$ends  = array_map( 'intval', preg_split( '/[-–]/u', $part, -1, PREG_SPLIT_NO_EMPTY ) );
-		$cited = array_merge( $cited, range( $ends[0], min( end( $ends ), $ends[0] + 20 ) ) ); // Cap so [1-99999] can't blow up.
+	$by_n    = array_column( $refs, null, 'n' );
+	$new     = array(); // Old number => new number.
+	$answer  = preg_replace_callback(
+		'/\[(?:sources? )?([\d,\s\-–]+)\]/iu',
+		function ( $m ) use ( $by_n, &$new ) {
+			$old = array();
+			foreach ( preg_split( '/[,\s]+/', $m[1], -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+				$ends = array_map( 'intval', preg_split( '/[-–]/u', $part, -1, PREG_SPLIT_NO_EMPTY ) );
+				if ( ! $ends || ! isset( $by_n[ $ends[0] ], $by_n[ end( $ends ) ] ) ) {
+					return $m[0]; // Not a citation. Both ends are sources, so the range is short.
+				}
+				$old = array_merge( $old, range( $ends[0], end( $ends ) ) );
+			}
+			if ( ! $old ) {
+				return $m[0];
+			}
+			$nums = array();
+			foreach ( $old as $n ) {
+				$new[ $n ] = $new[ $n ] ?? count( $new ) + 1;
+				$nums[]    = $new[ $n ];
+			}
+			$nums = array_unique( $nums );
+			sort( $nums );
+			return '[' . implode( ', ', $nums ) . ']';
+		},
+		$answer
+	);
+	$sources = array();
+	foreach ( $new as $old => $n ) {
+		$sources[] = array_merge( $by_n[ $old ], array( 'n' => $n ) );
 	}
-	return array_values( array_filter( $refs, fn( $ref ) => in_array( $ref['n'], $cited, true ) ) );
+	return array( trim( $answer ), $sources );
 }
 
 add_action(
