@@ -73,7 +73,7 @@ function grounded_chat_ask( $input ) {
 		);
 	}
 
-	$answer = grounded_chat_prompt( "Sources:\n\n$found---\n\nQuestion: $question\n\nCite each claim like [1]. Answer in under 150 words of plain sentences: no headings, lists, or preamble." ) // Without reasoning, models follow this here, not in the system instruction.
+	$generate = fn( $reminder, $timeout ) => grounded_chat_prompt( "Sources:\n\n$found---\n\nQuestion: $question\n\n{$reminder}Cite each claim like [1]. Answer in under 150 words of plain sentences: no headings, lists, or preamble.", $timeout ) // Without reasoning, models follow this here, not in the system instruction.
 		->using_system_instruction(
 			sprintf( 'You are %1$s, the assistant on %2$s. ', grounded_chat_name(), get_bloginfo( 'name' ) )
 			. 'Answer the question using only the numbered sources. Cite each claim with its source number in square brackets, like [1]. '
@@ -83,14 +83,43 @@ function grounded_chat_ask( $input ) {
 		)
 		->using_temperature( 0.2 )
 		->generate_text();
-	if ( is_wp_error( $answer ) ) {
-		return $answer;
+	$result   = grounded_chat_cited_answer( $generate, $refs );
+	if ( is_wp_error( $result ) ) {
+		return $result;
 	}
-	list( $answer, $cited ) = grounded_chat_cited( grounded_chat_clean( $answer ), $refs );
+	list( $answer, $cited ) = $result;
 	return array(
 		'answer'  => $answer,
 		'sources' => $cited,
 	);
+}
+
+/**
+ * An answer and the sources it cites. Models sometimes forget to cite, so an answer with no
+ * citations is asked for once more; the first one stands if the second is no better.
+ *
+ * Ponytail: "the sources don't say" cites nothing either, so it's asked twice too. Those are short;
+ * telling them apart would mean guessing from the wording, in any language.
+ *
+ * @param callable $generate Takes a reminder for the prompt and a timeout in seconds; returns the model's text or a WP_Error.
+ * @param array    $refs     All sources the model saw.
+ * @return array{0: string, 1: array}|WP_Error
+ */
+function grounded_chat_cited_answer( $generate, $refs ) {
+	$text = $generate( '', 180 );
+	if ( is_wp_error( $text ) ) {
+		return $text;
+	}
+	$first = grounded_chat_cited( grounded_chat_clean( $text ), $refs );
+	if ( $first[1] ) {
+		return $first;
+	}
+	$text = $generate( 'Every claim must be followed by the number of the source it came from, in square brackets. If the sources do not answer the question, say so and cite nothing. ', 60 );
+	if ( is_wp_error( $text ) ) {
+		return $first;
+	}
+	$second = grounded_chat_cited( grounded_chat_clean( $text ), $refs );
+	return $second[1] ? $second : $first;
 }
 
 /**
