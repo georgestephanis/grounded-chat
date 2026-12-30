@@ -208,6 +208,36 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'Again [1]. Both [1, 2].', array( 3, 4 ) ), $cite( 'Again [3]. Both [4, 3].' ) );
 	}
 
+	public function test_uncited_answer_is_asked_for_once_more() {
+		$refs = array();
+		grounded_chat_add_refs(
+			$refs,
+			array(
+				array(
+					'id'    => 1,
+					'title' => 'A',
+					'text'  => 'a',
+				),
+			)
+		);
+		$error = new WP_Error( 'down' );
+		$run   = function ( ...$replies ) use ( $refs ) {
+			$calls  = 0;
+			$result = grounded_chat_cited_answer(
+				function () use ( &$calls, $replies ) {
+					return $replies[ $calls++ ];
+				},
+				$refs
+			);
+			return array( is_wp_error( $result ) ? 'error' : $result[0], $calls );
+		};
+		$this->assertSame( array( 'Yes [1].', 1 ), $run( 'Yes [1].' ) );
+		$this->assertSame( array( 'Yes [1].', 2 ), $run( 'Yes.', 'Yes [1].' ) );
+		$this->assertSame( array( 'First.', 2 ), $run( 'First.', 'Second.' ) );
+		$this->assertSame( array( 'First.', 2 ), $run( 'First.', $error ) );
+		$this->assertSame( array( 'error', 1 ), $run( $error ) );
+	}
+
 	public function test_clean_strips_reasoning_and_emphasis_only() {
 		$this->assertSame( 'At work, rated 4.5* by bold users', grounded_chat_clean( "<think>hmm</think>\n*At work*, rated 4.5* by **bold** __users__" ) );
 	}

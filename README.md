@@ -3,7 +3,7 @@
 Requires WordPress 7.0+ (AI Client and Abilities API) with an AI connector configured, PHP 8.1+, and the [AI plugin](https://wordpress.org/plugins/ai/) (`Requires Plugins: ai`, so WordPress offers to install it).
 
 
-A chat assistant that answers only from this site's content (RAG). For each question it has the site's AI connector (WordPress AI Client) rephrase the question as a few extra searches, looks up content matching the question and each rephrasing, and sends all the matches to the model as numbered sources. It returns an answer with `[n]` citations and links to only the sources the answer cites, renumbered 1, 2, 3… in the order it cites them. If nothing matches, it says so and never asks the model for an answer. Nothing is logged.
+A chat assistant that answers only from this site's content (RAG). For each question it has the site's AI connector (WordPress AI Client) rephrase the question as a few extra searches, looks up content matching the question and each rephrasing, and sends all the matches to the model as numbered sources. It returns an answer with `[n]` citations and links to only the sources the answer cites, renumbered 1, 2, 3… in the order it cites them. If an answer cites nothing, it asks the model once more and keeps the first answer if the second doesn't cite anything either. If nothing matches, it says so and never asks the model for an answer. Nothing is logged.
 
 ## Settings
 
