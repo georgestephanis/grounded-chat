@@ -111,6 +111,42 @@ add_action(
 );
 
 /**
+ * Embed a question while someone waits for the answer: a short timeout, and after one failure no
+ * more tries in this request. Each question is embedded up to 4 times (its rephrasings too), and
+ * providers allow a minute or more per call, so a stuck server would otherwise hold up the answer.
+ *
+ * Background indexing doesn't come through here and keeps the provider's own timeout.
+ *
+ * @param string                                 $question Question.
+ * @param array{provider: string, model: string} $model    Embedding model.
+ * @param callable|null                          $embed    Embedding function. Default the AI plugin's; tests pass their own.
+ * @return \WordPress\AiClient\Results\DTO\EmbeddingResult|WP_Error
+ */
+function grounded_chat_embed_question( $question, $model, $embed = null ) {
+	static $failed = array(); // Errors by model, for this request only.
+	$key           = implode( '/', $model );
+	if ( isset( $failed[ $key ] ) ) {
+		return $failed[ $key ];
+	}
+	$seconds = (float) apply_filters( 'grounded_chat_embedding_timeout', 5, $model );
+	$limit   = function ( $args ) use ( $seconds ) {
+		$args['timeout'] = min( (float) $args['timeout'], $seconds );
+		return $args;
+	};
+	// The AI plugin's function takes no timeout, so cap the HTTP requests it makes during this call.
+	add_filter( 'http_request_args', $limit, PHP_INT_MAX );
+	try {
+		$result = ( $embed ?? 'WordPress\AI\generate_embeddings' )( $question, $model );
+	} finally {
+		remove_filter( 'http_request_args', $limit, PHP_INT_MAX );
+	}
+	if ( is_wp_error( $result ) ) {
+		$failed[ $key ] = $result;
+	}
+	return $result;
+}
+
+/**
  * Find posts whose meaning is closest to a question. Sources can call this from 'retrieve'.
  *
  * Only ranks: the caller must still drop anything the current user may not read. The AI plugin
@@ -129,7 +165,7 @@ function grounded_chat_vector_search( $question, $post_types, $size = 20 ) {
 	if ( ! $model ) {
 		return null;
 	}
-	$result = WordPress\AI\generate_embeddings( $question, $model );
+	$result = grounded_chat_embed_question( $question, $model );
 	if ( is_wp_error( $result ) || ! $result->getEmbeddings() ) {
 		return null; // Provider down or paused: keyword search still runs.
 	}
