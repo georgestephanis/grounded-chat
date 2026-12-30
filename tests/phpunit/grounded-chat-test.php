@@ -301,6 +301,17 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Posts the reader can't get don't crowd out ones they can, however many rank higher.
+	 */
+	public function test_unreadable_matches_do_not_use_up_the_results() {
+		$hidden = self::factory()->post->create_many( 5, array( 'post_status' => 'pending' ) );
+		$open   = self::factory()->post->create_many( 3 );
+		$found  = fn( $keep ) => wp_list_pluck( grounded_chat_first_posts( array_merge( $hidden, $open ), array( 'post' ), 2, $keep ), 'ID' );
+		$this->assertSame( array_slice( $open, 0, 2 ), $found( 'grounded_chat_can_read_post' ) );
+		$this->assertSame( array_slice( $hidden, 0, 2 ), $found( null ) );
+	}
+
+	/**
 	 * A stuck embedding server costs one short wait per request, not one long wait per search.
 	 */
 	public function test_embedding_a_question_times_out_soon_and_stops_after_a_failure() {

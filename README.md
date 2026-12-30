@@ -67,11 +67,11 @@ Each question is then also embedded and compared with the stored vectors, so it 
 
 For your own sources:
 
-- `grounded_chat_search( $question, $post_types, $size )`: whatever Search is set to (Jetpack, or embeddings merged with Jetpack). `null` when Search is Keyword or nothing chosen is available.
-- `grounded_chat_vector_search( $question, $post_types, $size )`: embeddings only. `null` when no model is chosen, nothing is indexed yet, or the provider fails.
+- `grounded_chat_search( $question, $post_types, $size, $keep )`: whatever Search is set to (Jetpack, or embeddings merged with Jetpack). `null` when Search is Keyword or nothing chosen is available.
+- `grounded_chat_vector_search( $question, $post_types, $size, $keep )`: embeddings only. `null` when no model is chosen, nothing is indexed yet, or the provider fails.
 - `grounded_chat_fuse( ...$lists )`: merge ranked post lists yourself. `null` lists are skipped.
 
-Like `grounded_chat_jetpack_search()`, these only rank results: remove anything the current user can't read. Add your post types to the index with the `grounded_chat_embedding_post_types` filter.
+Like `grounded_chat_jetpack_search()`, these only rank results: remove anything the current user can't read. `$keep` (optional) is a function that gets each post and returns whether to keep it. Pass your access check there too, so posts it drops don't use up `$size`. Add your post types to the index with the `grounded_chat_embedding_post_types` filter.
 
 Indexing runs on WP-Cron. To drive it by hand: `wp ai embeddings sync status|run|backfill|cancel|reset`.
 
