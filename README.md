@@ -84,6 +84,7 @@ Indexing runs on WP-Cron. To drive it by hand: `wp ai embeddings sync status|run
 - `grounded_chat_rate_limit`: questions per user (or per IP) per hour. Default 30.
 - `grounded_chat_embedding_post_types`: post types to embed. Defaults to the ones ticked in Settings.
 - `grounded_chat_embedding_min_score`: `( float $min, array $model )`, the lowest cosine similarity that counts as a match. Default 0.3; tune it per model, since scores aren't comparable between models.
+- `grounded_chat_embedding_timeout`: `( float $seconds, array $model )`, how long to wait for a question to be embedded. Default 5. After one failure, the rest of that question uses keyword search only. Background indexing keeps the provider's own timeout.
 - `grounded_chat_search_queries`: how many rephrased searches to run alongside the question. Default 3; `0` skips the extra model call.
 
 ## API and CLI

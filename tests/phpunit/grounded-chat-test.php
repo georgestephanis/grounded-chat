@@ -269,4 +269,36 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertNull( grounded_chat_search( 'anything', 'post' ) );
 		$this->assertNull( grounded_chat_vector_search( 'anything', 'post' ) );
 	}
+
+	/**
+	 * A stuck embedding server costs one short wait per request, not one long wait per search.
+	 */
+	public function test_embedding_a_question_times_out_soon_and_stops_after_a_failure() {
+		$timeouts = array();
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args ) use ( &$timeouts ) {
+				$timeouts[] = $args['timeout'];
+				return new WP_Error( 'http_request_failed', 'Timed out' );
+			},
+			10,
+			2
+		);
+		$embed = fn() => wp_remote_post( 'https://example.org/embeddings', array( 'timeout' => 120 ) );
+		$stuck = array(
+			'provider' => 'test',
+			'model'    => 'stuck',
+		);
+		$this->assertWPError( grounded_chat_embed_question( 'one', $stuck, $embed ) );
+		$this->assertWPError( grounded_chat_embed_question( 'two', $stuck, $embed ) );
+		$this->assertEquals( array( 5 ), $timeouts, 'One short try.' );
+
+		$embed();
+		$this->assertEquals( array( 5, 120 ), $timeouts, 'Other requests keep their own timeout.' );
+
+		$works = fn( $question ) => $question;
+		$model = array( 'model' => 'works' ) + $stuck;
+		$this->assertSame( 'one', grounded_chat_embed_question( 'one', $model, $works ) );
+		$this->assertSame( 'two', grounded_chat_embed_question( 'two', $model, $works ), 'Success is not remembered as failure.' );
+	}
 }
