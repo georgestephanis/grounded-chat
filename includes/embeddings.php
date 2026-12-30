@@ -149,8 +149,8 @@ function grounded_chat_embed_question( $question, $model, $embed = null ) {
 /**
  * Find posts whose meaning is closest to a question. Sources can call this from 'retrieve'.
  *
- * Only ranks: the caller must still drop anything the current user may not read. The AI plugin
- * embeds published posts only.
+ * Only ranks: the caller must still drop anything the current user may not read. Pass that check as
+ * $keep too, so posts it drops don't use up $size.
  *
  * ponytail: scores every stored chunk in PHP on each call; fine to ~10–20k chunks. Past that, use
  * a native vector index (MariaDB 11.7+ VECTOR) behind the same function.
@@ -158,9 +158,10 @@ function grounded_chat_embed_question( $question, $model, $embed = null ) {
  * @param string          $question   Question.
  * @param string|string[] $post_types Post types to search.
  * @param int             $size       Most results.
+ * @param callable|null   $keep       Gets a WP_Post; return false to leave it out. Default keeps all.
  * @return WP_Post[]|null Posts, best first; null when off, not indexed yet, or the provider fails.
  */
-function grounded_chat_vector_search( $question, $post_types, $size = 20 ) {
+function grounded_chat_vector_search( $question, $post_types, $size = 20, $keep = null ) {
 	$model = grounded_chat_embedding_model();
 	if ( ! $model ) {
 		return null;
@@ -189,16 +190,39 @@ function grounded_chat_vector_search( $question, $post_types, $size = 20 ) {
 	}
 
 	// A nearest neighbour always exists, so drop weak ones or off-topic questions would always get "sources".
-	$min    = (float) apply_filters( 'grounded_chat_embedding_min_score', 0.3, $model );
-	$scores = array();
+	$min = (float) apply_filters( 'grounded_chat_embedding_min_score', 0.3, $model );
+	$ids = array();
 	foreach ( $ranked as $row => $score ) {
-		if ( $score < $min || count( $scores ) >= $size ) {
+		if ( $score < $min ) {
 			break;
 		}
-		$scores[ $owners[ $row ] ] = $scores[ $owners[ $row ] ] ?? $score; // A post's best chunk.
+		$ids[ $owners[ $row ] ] = $owners[ $row ]; // Once per post, where its best chunk ranks.
 	}
-	$posts = array_map( 'get_post', array_keys( $scores ) );
-	return array_values( array_filter( $posts, fn( $post ) => $post && in_array( $post->post_type, $post_types, true ) ) );
+	return grounded_chat_first_posts( $ids, $post_types, $size, $keep );
+}
+
+/**
+ * The first posts from a ranked list of IDs that are of the right type and pass a check.
+ *
+ * @param int[]         $ids        Post IDs, best first.
+ * @param string[]      $post_types Post types.
+ * @param int           $size       Most results.
+ * @param callable|null $keep       Gets a WP_Post; return false to leave it out. Null keeps all.
+ * @return WP_Post[]
+ */
+function grounded_chat_first_posts( $ids, $post_types, $size, $keep = null ) {
+	_prime_post_caches( array_values( $ids ), false );
+	$posts = array();
+	foreach ( $ids as $id ) {
+		if ( count( $posts ) >= $size ) {
+			break;
+		}
+		$post = get_post( $id );
+		if ( $post && in_array( $post->post_type, $post_types, true ) && ( ! $keep || $keep( $post ) ) ) {
+			$posts[] = $post;
+		}
+	}
+	return $posts;
 }
 
 /**
@@ -230,16 +254,18 @@ function grounded_chat_fuse( ...$lists ) {
  * @param string          $question   Question.
  * @param string|string[] $post_types Post types to search.
  * @param int             $size       Most results.
+ * @param callable|null   $keep       Gets a WP_Post; return false to leave it out. Default keeps all.
  * @return WP_Post[]|null Posts, best first; null for keyword search, or if nothing chosen is available.
  */
-function grounded_chat_search( $question, $post_types, $size = 20 ) {
+function grounded_chat_search( $question, $post_types, $size = 20, $keep = null ) {
 	if ( 'keyword' === grounded_chat_search_engine() ) {
 		return null;
 	}
 	$keyword = grounded_chat_jetpack_search( $question, $post_types, $size );
-	$meaning = grounded_chat_vector_search( $question, $post_types, $size ); // Null unless embeddings are chosen.
+	$meaning = grounded_chat_vector_search( $question, $post_types, $size, $keep ); // Null unless embeddings are chosen.
 	if ( null === $keyword && null === $meaning ) {
 		return null;
 	}
-	return array_slice( grounded_chat_fuse( $keyword, $meaning ), 0, $size );
+	$posts = grounded_chat_fuse( $keyword, $meaning );
+	return array_slice( $keep ? array_values( array_filter( $posts, $keep ) ) : $posts, 0, $size );
 }

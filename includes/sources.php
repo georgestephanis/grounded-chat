@@ -34,7 +34,7 @@ function grounded_chat_sources() {
 				'label'    => __( 'Published site content', 'grounded-chat' ),
 				'search'   => 'grounded_chat_search_posts',
 				'retrieve' => function ( $question, $limit ) {
-					$posts = grounded_chat_search( $question, grounded_chat_post_types(), $limit * 3 ); // Room for posts this user can't read.
+					$posts = grounded_chat_search( $question, grounded_chat_post_types(), $limit * 3, 'grounded_chat_can_read_post' ); // Extra because Jetpack counts posts this user can't read.
 					// Keyword chosen, or nothing from Jetpack or embeddings (off, not indexed): null falls back to keyword search.
 					return $posts ? array_slice( grounded_chat_post_items( $posts ), 0, $limit ) : null;
 				},
@@ -97,25 +97,30 @@ function grounded_chat_search_posts( $word, $limit ) {
 }
 
 /**
+ * Whether the built-in source may answer the current user from a post.
+ *
+ * @param WP_Post $post Post.
+ * @return bool
+ */
+function grounded_chat_can_read_post( $post ) {
+	// Members-only content must never reach the model for someone who can't read it.
+	$ok = 'publish' === $post->post_status && '' === $post->post_password && current_user_can( 'read_post', $post->ID )
+		&& ( ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) );
+	/**
+	 * Whether the current user may get answers from this post. Other access plugins
+	 * (forums, courses, memberships besides PMPro) should return false here for posts they gate.
+	 */
+	return (bool) apply_filters( 'grounded_chat_can_read_post', $ok, $post );
+}
+
+/**
  * Turn posts into source items, dropping any the current user can't read.
  *
  * @param WP_Post[] $posts Posts.
  * @return array
  */
 function grounded_chat_post_items( $posts ) {
-	// Members-only content must never reach the model for someone who can't read it.
-	$posts = array_filter(
-		$posts,
-		function ( $post ) {
-			$ok = 'publish' === $post->post_status && '' === $post->post_password && current_user_can( 'read_post', $post->ID )
-				&& ( ! function_exists( 'pmpro_has_membership_access' ) || pmpro_has_membership_access( $post->ID, get_current_user_id() ) );
-			/**
-			 * Whether the current user may get answers from this post. Other access plugins
-			 * (forums, courses, memberships besides PMPro) should return false here for posts they gate.
-			 */
-			return (bool) apply_filters( 'grounded_chat_can_read_post', $ok, $post );
-		}
-	);
+	$posts = array_filter( $posts, 'grounded_chat_can_read_post' );
 	return array_map(
 		fn( $post ) => array(
 			'id'    => $post->ID,
