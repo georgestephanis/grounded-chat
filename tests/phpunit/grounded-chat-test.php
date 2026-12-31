@@ -187,6 +187,24 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$this->assertSame( '', grounded_chat_add_refs( $refs, array( $doc( 7 ) ) ) );
 	}
 
+	public function test_guidance_goes_with_the_instructions_not_the_sources() {
+		$refs  = array();
+		$notes = '';
+		$item  = array(
+			'id'       => 1,
+			'title'    => 'Doc 1',
+			'text'     => 'text',
+			'guidance' => "Be\ngentle.",
+		);
+		$text  = grounded_chat_add_refs( $refs, array( $item ), $notes );
+		$this->assertSame( "### [1] Doc 1\ntext\n\n", $text );
+		$this->assertStringNotContainsString( 'gentle', wp_json_encode( $refs ) );
+		$this->assertSame( "Source 1: Be gentle.\n", $notes );
+		$item = array_diff_key( array_merge( $item, array( 'id' => 2 ) ), array( 'guidance' => 1 ) );
+		grounded_chat_add_refs( $refs, array( $item ), $notes );
+		$this->assertSame( "Source 1: Be gentle.\n", $notes );
+	}
+
 	public function test_only_cited_sources_are_returned_renumbered() {
 		$refs = array_map(
 			fn( $n ) => array(

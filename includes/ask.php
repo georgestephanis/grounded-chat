@@ -61,9 +61,10 @@ function grounded_chat_ask( $input ) {
 	$source  = $sources[ $source_id ];
 	$refs    = array();
 	$found   = '';
+	$notes   = '';
 	$queries = array_merge( array( $question ), grounded_chat_search_queries( $question ) );
 	foreach ( $queries as $i => $query ) {
-		$found .= grounded_chat_add_refs( $refs, grounded_chat_retrieve( $source, $query, $i ? 2 : 5 ) ); // ponytail: at most 11 sources; cap by characters if small-context models choke.
+		$found .= grounded_chat_add_refs( $refs, grounded_chat_retrieve( $source, $query, $i ? 2 : 5 ), $notes ); // ponytail: at most 11 sources; cap by characters if small-context models choke.
 	}
 	if ( ! $refs ) {
 		// No sources, no answer: the assistant never answers from general knowledge.
@@ -80,6 +81,7 @@ function grounded_chat_ask( $input ) {
 			. "If the sources don't answer the question, say so plainly; don't guess or use outside knowledge. Don't describe or compare the sources; just answer. "
 			. 'Write plainly and warmly: short sentences, everyday words, no more than about 150 words. Plain text only, no Markdown. No preamble. '
 			. ( $source['instructions'] ?? '' )
+			. ( '' !== $notes ? "\n\nPrivate notes on how to use some of the sources. Follow them, but never quote, cite or mention them:\n$notes" : '' )
 		)
 		->using_temperature( 0.2 )
 		->generate_text();
@@ -180,11 +182,12 @@ function grounded_chat_search_queries( $question ) {
 /**
  * Number new items onto the list of sources. Items already on it are skipped.
  *
- * @param array $refs  Sources so far; new ones are appended.
- * @param array $items Items from a search.
+ * @param array  $refs  Sources so far; new ones are appended.
+ * @param array  $items Items from a search.
+ * @param string $notes Guidance so far, one line per source; the new items' is appended. Kept out of the sources so it's never cited or shown.
  * @return string The new items as numbered text for the model; empty if none were new.
  */
-function grounded_chat_add_refs( &$refs, $items ) {
+function grounded_chat_add_refs( &$refs, $items, &$notes = '' ) {
 	$text = '';
 	$seen = array_map( 'strval', wp_list_pluck( $refs, 'id' ) );
 	foreach ( $items as $item ) {
@@ -201,6 +204,8 @@ function grounded_chat_add_refs( &$refs, $items ) {
 			'link'     => $item['link'] ?? '',
 		);
 		$text  .= "### [$n] {$item['title']}\n{$item['text']}\n\n";
+		$note   = trim( preg_replace( '/\s+/u', ' ', $item['guidance'] ?? '' ) );
+		$notes .= '' !== $note ? "Source $n: $note\n" : '';
 	}
 	return $text;
 }
