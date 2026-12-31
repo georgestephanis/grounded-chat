@@ -26,7 +26,7 @@ Built in: `posts` (published content of the post types ticked in Settings, defau
 add_filter( 'grounded_chat_sources', function ( $sources ) {
 	$sources['my-source'] = array(
 		'label'        => 'My content',
-		// Return what the current user may read: id, title, text, link (empty if it has no page of its own), optional citation.
+		// Return what the current user may read: id, title, text, link (empty if it has no page of its own), optional citation and guidance.
 		'search'       => fn( string $word, int $limit ) => my_search( $word, $limit ),
 		// Optional: rank the whole question with a real search engine. Return null to fall back to 'search'.
 		'retrieve'     => fn( string $question, int $limit ) => null,
@@ -37,6 +37,8 @@ add_filter( 'grounded_chat_sources', function ( $sources ) {
 ```
 
 The search function is called once per meaningful word of the question. Results are ranked by how many words they match, and the top 5 are used. Only return what the current user may read: the results go straight into the model's prompt.
+
+`guidance` is a private note to the model on how to use that item ("Suggest talking to HR first"). It goes with the instructions instead of the sources, and the chat never lists it. A model can still give away what it's told, so don't put secrets in it.
 
 If the source has a `retrieve` function, it gets the whole question first and its results are used as they are. When it returns `null` (say, the search service is down), the word-by-word search runs instead.
 

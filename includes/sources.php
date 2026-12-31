@@ -16,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
  *         $sources['my-library'] = array(
  *             'label'        => 'My library',
  *             // Keyword search for one word. Return only what the current user may read.
- *             // Each item: id, title, text (what the model reads), link, and optionally citation.
+ *             // Each item: id, title, text (what the model reads), link, and optionally citation and
+ *             // guidance (private notes to the model on using this item; never shown or cited).
  *             'search'       => fn( string $word, int $limit ) => array(),
  *             // Optional topic rules added to the model's instructions.
  *             'instructions' => 'No medical advice.',
