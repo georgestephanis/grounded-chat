@@ -26,7 +26,7 @@ Built in: `posts` (published content of the post types ticked in Settings, defau
 add_filter( 'grounded_chat_sources', function ( $sources ) {
 	$sources['my-source'] = array(
 		'label'        => 'My content',
-		// Return what the current user may read: id, title, text, link, optional citation.
+		// Return what the current user may read: id, title, text, link (empty if it has no page of its own), optional citation.
 		'search'       => fn( string $word, int $limit ) => my_search( $word, $limit ),
 		// Optional: rank the whole question with a real search engine. Return null to fall back to 'search'.
 		'retrieve'     => fn( string $question, int $limit ) => null,

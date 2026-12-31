@@ -67,10 +67,15 @@ document.querySelectorAll( '.grounded-chat__panel' ).forEach( ( panel ) => {
 				data.sources.forEach( ( source ) => {
 					const item = document.createElement( 'li' );
 					item.value = source.n;
-					const link = document.createElement( 'a' );
-					link.href = source.link;
-					link.textContent = source.title;
-					item.append( link );
+					if ( source.link ) {
+						const link = document.createElement( 'a' );
+						link.href = source.link;
+						link.textContent = source.title;
+						item.append( link );
+					} else {
+						// No page of its own: an empty href would reload this one and lose the chat.
+						item.textContent = source.title;
+					}
 					list.append( item );
 				} );
 				reply.append( list );
