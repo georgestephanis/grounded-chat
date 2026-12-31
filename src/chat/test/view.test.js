@@ -66,3 +66,15 @@ test( 'hides other errors behind the generic message', async () => {
 	} );
 	expect( reply().textContent ).toBe( 'Generic error' );
 } );
+
+test( 'a source without a link is plain text, not a link to this page', async () => {
+	await setup( {
+		ok: true,
+		json: async () => ( {
+			answer: 'Yes [1]',
+			sources: [ { n: 1, title: 'No page', link: '' } ],
+		} ),
+	} );
+	expect( reply().querySelector( 'li' ).textContent ).toBe( 'No page' );
+	expect( reply().querySelector( 'a' ) ).toBeNull();
+} );
