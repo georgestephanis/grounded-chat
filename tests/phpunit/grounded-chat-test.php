@@ -1,7 +1,7 @@
 <?php
 /**
  * Grounded Chat: sources, retrieval, permissions, limits and rendering.
- * The model calls (rephrased searches and the answer) need a live AI connector, so they aren't tested here.
+ * The model calls (rephrased searches and the answer) need a live AI connector, so they aren't tested here, only what the answer's prompt contains.
  *
  * @package Grounded_Chat
  */
@@ -359,5 +359,56 @@ class Grounded_Chat_Test extends WP_UnitTestCase {
 		$model = array( 'model' => 'works' ) + $stuck;
 		$this->assertSame( 'one', grounded_chat_embed_question( 'one', $model, $works ) );
 		$this->assertSame( 'two', grounded_chat_embed_question( 'two', $model, $works ), 'Success is not remembered as failure.' );
+	}
+
+	/**
+	 * Guidance reaches the model in the system instruction of the real question, not in the prompt text.
+	 */
+	public function test_asking_sends_guidance_in_the_system_instruction() {
+		add_filter( 'grounded_chat_search_queries', '__return_zero' );
+		add_filter(
+			'grounded_chat_sources',
+			function ( $sources ) {
+				$sources['guided'] = array(
+					'label'  => 'Guided',
+					'search' => fn() => array(
+						self::DOCS[1] + array(
+							'id'       => 1,
+							'link'     => 'https://example.org/1',
+							'guidance' => 'Mention row covers.',
+						),
+					),
+				);
+				return $sources;
+			}
+		);
+		$sent = array();
+		add_filter(
+			'wp_ai_client_prevent_prompt',
+			function ( $prevent, $prompt ) use ( &$sent ) {
+				// The builder has no getters, so read its private parts.
+				$read   = fn( $from, $name, $of ) => ( new ReflectionProperty( $of, $name ) )->getValue( $from );
+				$sdk    = $read( $prompt, 'builder', WP_AI_Client_Builder::class );
+				$sent[] = array(
+					$read( $sdk, 'modelConfig', get_class( $sdk ) )->getSystemInstruction(),
+					wp_json_encode( $read( $sdk, 'messages', get_class( $sdk ) ) ),
+				);
+				return true;
+			},
+			10,
+			2
+		);
+		grounded_chat_ask(
+			array(
+				'question' => 'late frost',
+				'source'   => 'guided',
+			)
+		);
+		$this->assertNotEmpty( $sent );
+		foreach ( $sent as list( $instruction, $messages ) ) {
+			$this->assertStringContainsString( 'Mention row covers.', $instruction );
+			$this->assertStringContainsString( 'a late frost damages', $messages );
+			$this->assertStringNotContainsString( 'Mention row covers.', $messages );
+		}
 	}
 }
